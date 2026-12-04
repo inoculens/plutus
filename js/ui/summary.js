@@ -126,6 +126,28 @@ function summaryNativeHoldings(rows, cash, tickers) {
   });
 }
 
+// One non-cash asset across the given accounts: { symbol, avg } with avg the
+// cost-weighted average entry of what is owned; null for none, several
+// assets, cash, or nothing owned.
+function summaryAverageEntry(rows, accounts) {
+  var tickers = accountTickers(accounts || []);
+  if (tickers.length !== 1) return null;
+  if ((accounts || []).some(function (a) { return a && isCashKind(a.kind); })) return null;
+  var sym = String(tickers[0] || '').toUpperCase();
+  var cost = 0;
+  var qty = 0;
+  (rows || []).forEach(function (row) {
+    if (!row || String(row.symbol || '').toUpperCase() !== sym) return;
+    var q = Number(row.ownedQty);
+    var a = Number(row.avgEntry);
+    if (!(q > 0) || !isFinite(a)) return;
+    cost += a * q;
+    qty += q;
+  });
+  if (!(qty > 0) || !isFinite(cost)) return null;
+  return { symbol: sym, avg: cost / qty };
+}
+
 function summaryLifetimeCost(st, rows, dtrades, visibleAccounts) {
   var cashIds = cashAccountIds(st);
   var included = dict();
@@ -542,6 +564,25 @@ function renderSummaryCards(st, rows, dtradesOpt, nAcctsOpt, visibleAccounts) {
       if (holdings.length === 1 && isFinite(Number(holdings[0].qty))) hhValue.setAttribute('data-value', String(holdings[0].qty));
       else hhValue.removeAttribute('data-value');
       if (hhText) wireTruncTap(hhValue, 'Holdings');
+    }
+  }
+  // Average entry: only when the filter leaves one asset (BTC accounts
+  // only, say) and it is not cash. The cost-weighted average over every
+  // filtered account: total cost of what is owned / quantity owned (funds
+  // held for others carry no cost and are left out).
+  var he = document.getElementById('hero-entry');
+  if (he) {
+    var heValue = document.getElementById('hero-entry-value');
+    var entry = null;
+    if (anyContent && filterScope !== null) {
+      try { entry = summaryAverageEntry(rows, visibleAccounts || []); } catch (e) { entry = null; }
+    }
+    he.hidden = entry === null;
+    if (heValue) {
+      heValue.textContent = entry === null ? '' : fmtMoney(entry.avg, main);
+      heValue.title = entry === null ? '' : 'Average entry: ' + heValue.textContent + ' per ' + entry.symbol;
+      if (entry === null) heValue.removeAttribute('data-value');
+      else heValue.setAttribute('data-value', String(entry.avg));
     }
   }
   var hm = document.getElementById('hero-metrics');

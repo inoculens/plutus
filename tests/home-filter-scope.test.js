@@ -67,9 +67,10 @@ function paintHome(filter) {
   const els = {};
   ['accounts', 'summary-cards', 'hero', 'overview', 'networth-history', 'fab-trade', 'landing',
     'hero-value', 'hero-value-num', 'hero-networth', 'hero-networth-value', 'hero-networth-note',
-    'hero-holdings', 'hero-holdings-value', 'hero-metrics', 'hero-invested', 'hero-spent', 'hero-pl', 'tb-totals'
+    'hero-holdings', 'hero-holdings-value', 'hero-entry', 'hero-entry-value', 'hero-metrics', 'hero-invested', 'hero-spent', 'hero-pl', 'tb-totals'
   ].forEach(id => { els[id] = fakeEl(id); });
   els['hero-holdings'].hidden = true;
+  els['hero-entry'].hidden = true;
   C.document.getElementById = id => els[id] || null;
   const settings = { mainCurrency: 'EUR', costMethod: 'average' };
   if (filter) settings.accountFilter = filter;
@@ -84,6 +85,7 @@ let h = paintHome(null);
 assert.equal(num(h['hero-invested']), 15000, 'unfiltered Invested covers every buy');
 assert.equal(num(h['hero-spent']), 940, 'unfiltered Spent covers every expense');
 assert.equal(h['hero-holdings'].hidden, true, 'no Holdings line without a filter');
+assert.equal(h['hero-entry'].hidden, true, 'no Avg entry without a filter');
 assert.match(String(h['tb-totals'].textContent), /^4 accounts · /, 'unfiltered totals line counts every account');
 
 // --- BTC only: every hero figure covers the BTC accounts alone --------------
@@ -96,6 +98,10 @@ assert.ok(Math.abs(num(h['hero-pl']) - 1960) < 1e-6, 'filtered P&L: BTC position
 assert.equal(h['hero-holdings'].hidden, false, 'Holdings line shows with a filter');
 assert.equal(String(h['hero-holdings-value'].textContent), C.fmtQty(0.3, 'BTC') + ' BTC', 'Holdings: exact native sum (0.1 + 0.2, no float dust)');
 assert.match(String(h['tb-totals'].textContent), /^2 of 4 accounts · /, 'filtered totals line says how many accounts it covers');
+// Avg entry across both BTC accounts: (3 000 + 7 000) / 0.3 BTC.
+assert.equal(h['hero-entry'].hidden, false, 'Avg entry shows when one asset is filtered');
+assert.ok(Math.abs(num(h['hero-entry-value']) - 10000 / 0.3) < 1e-6, 'Avg entry is cost-weighted over the filtered accounts');
+assert.equal(String(h['hero-entry-value'].textContent), C.fmtMoney(10000 / 0.3, 'EUR'));
 
 // --- Several assets: one entry each, cash in its own fiat ------------------
 h = paintHome(['BTC', 'EUR']);
@@ -103,6 +109,11 @@ assert.equal(String(h['hero-holdings-value'].textContent),
   C.fmtQty(0.3, 'BTC') + ' BTC · ' + C.fmtQty(1000, 'EUR') + ' EUR', 'Holdings lists each filtered asset, cash included');
 assert.equal(num(h['hero-invested']), 10000, 'cash stays out of Invested');
 assert.equal(num(h['hero-networth-value']), 13000, 'cash balance counts toward net worth');
+assert.equal(h['hero-entry'].hidden, true, 'no Avg entry when several assets are filtered');
+
+// --- Cash alone has no entry price ----------------------------------------
+h = paintHome(['EUR']);
+assert.equal(h['hero-entry'].hidden, true, 'no Avg entry for a fiat-only filter');
 
 // --- A sold-out filtered asset reads 0, not nothing -------------------------
 assert.deepEqual(JSON.parse(JSON.stringify(C.summaryNativeHoldings([], [], ['ETH']).map(x => x.symbol))), ['ETH']);

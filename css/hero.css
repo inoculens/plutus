@@ -94,6 +94,11 @@
 /* Holdings: only with the asset filter on. The native amount of each
    filtered asset, stacked like Net worth; a long list truncates (tap opens
    it in full), the box never grows with it. */
+/* Holdings and Avg entry share one row (filtered home only). */
+/* Avg entry wraps under Holdings when the row is too narrow (phones):
+   the holding is never cut to make room for it. */
+.hero-hold-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 1.6rem; min-width: 0; }
+.hero-hold-row > .hero-holdings { flex: 0 1 auto; max-width: 100%; }
 .hero-holdings {
   display: grid;
   gap: 0.3rem;

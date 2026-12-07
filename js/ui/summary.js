@@ -539,9 +539,18 @@ function renderSummaryCards(st, rows, dtradesOpt, nAcctsOpt, visibleAccounts) {
       var noteParts = [];
       if (lentSummary.hasLent) noteParts.push('incl. ' + (lentSummary.complete ? fmtMoney(lentSummary.value, main) : '—') + ' lent out');
       if (held.has) noteParts.push('excl. ' + (held.complete ? fmtMoney(held.value, main) : '—') + ' held for others');
+      // One span per part: when both do not fit on one line, the second
+      // wraps under the first whole instead of being cut with an ellipsis
+      // (the " · " between them is drawn by CSS and clipped at a line start).
       hnwNote.classList.toggle('is-empty', !noteParts.length);
-      hnwNote.textContent = noteParts.join(' · ');
-      hnwNote.title = hnwNote.textContent;
+      hnwNote.textContent = '';
+      noteParts.forEach(function (part) {
+        var span = document.createElement('span');
+        span.className = 'hero-networth-note-part';
+        span.textContent = part;
+        hnwNote.appendChild(span);
+      });
+      hnwNote.title = noteParts.join(' · ');
     }
   }
   // Holdings: with the asset filter on, the native amount of each filtered

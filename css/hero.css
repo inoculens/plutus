@@ -62,8 +62,9 @@
 }
 .hero-networth-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.6rem;
+  gap: 0.1rem 0.6rem;
   min-width: 0;
   white-space: nowrap;
 }
@@ -78,14 +79,42 @@
   font-weight: 500;
   letter-spacing: -0.02em;
 }
+/* Its parts (incl. … lent out, excl. … held for others) share a line when
+   they fit; otherwise the next part wraps whole onto a line of its own.
+   Every part carries its " · " separator in a gutter on its left; the note
+   is pulled left by that gutter and clip-path cuts it off, so a separator
+   only shows between two parts on the same line, never at a line start. */
 .hero-networth-note {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  --nw-sep: 1.3em;
+  /* Takes only the room the figure leaves, so the figure is never cut; its
+     parts wrap in that room, and when not even the widest part fits beside
+     the figure, the whole note drops onto its own line below it. */
+  flex: 1 1 0;
+  min-width: min-content;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin-left: calc(-1 * var(--nw-sep));
+  clip-path: inset(0 0 0 var(--nw-sep));
   color: var(--blue);
   font-size: 0.76rem;
   font-weight: 500;
+}
+.hero-networth-note-part {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  padding-left: var(--nw-sep);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hero-networth-note-part::before {
+  content: "·";
+  position: absolute;
+  left: 0;
+  width: var(--nw-sep);
+  text-align: center;
 }
 /* Reserved even without lendings (fixed layout). */
 .hero-networth-note.is-empty { visibility: hidden; }

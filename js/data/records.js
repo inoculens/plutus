@@ -4,8 +4,9 @@
 
 var TRADE_TYPES = ['buy', 'sell', 'transfer', 'income', 'expense', 'custody-in', 'custody-out'];
 // UI-only type list: swaps are stored as two linked buy/sell legs, but the
-// record list and its filter must present them as one Swap type.
-var TRADE_UI_TYPES = TRADE_TYPES.concat(['swap']);
+// record list and its filter must present them as one Swap type. Fiat
+// exchanges are stored as cross-fiat transfers and present as Exchange.
+var TRADE_UI_TYPES = TRADE_TYPES.concat(['swap', 'exchange']);
 
 function isValidCurrencyCode(c) {
   if (typeof c !== 'string') return false;

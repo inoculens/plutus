@@ -35,6 +35,7 @@ function buildTradeForm() {
     '</div>' +
     '<div id="t-toqty-row" hidden><label for="t-toqty" id="t-toqty-label">Received quantity' + infoPill('', 't-toqty-hint') + '</label>' +
     '<input id="t-toqty" autocomplete="off" inputmode="decimal" placeholder="e.g. 15.2">' +
+    '<p class="fld-hint" id="t-exchange-rate" role="status" hidden></p>' +
     '</div>' +
     '<div id="t-recipients" hidden><span class="fld-label">Recipients' + infoPill('One transaction, many recipients — internal moves keep their cost basis, external rows spend by default. Amount that stayed here goes in Received back below.', 't-rec-hint') + '</span>' +
     '<div id="t-rec-list"></div>' +
@@ -123,11 +124,11 @@ function buildTradeForm() {
     } catch (e) { /* never block typing */ }
   });
   var qtyEl = document.getElementById('t-qty');
-  if (qtyEl) qtyEl.addEventListener('input', function () { try { syncTransferFeePreview(); } catch (e) { /* ignore */ } });
+  if (qtyEl) qtyEl.addEventListener('input', function () { try { syncTransferFeePreview(); } catch (e) { /* ignore */ } try { syncExchangePreview(); } catch (e) { /* ignore */ } });
   var selfRecvEl = document.getElementById('t-selfrecv');
   if (selfRecvEl) selfRecvEl.addEventListener('input', function () { try { syncTransferFeePreview(); } catch (e) { /* ignore */ } });
   var toQtyEl = document.getElementById('t-toqty');
-  if (toQtyEl) toQtyEl.addEventListener('input', function () { try { syncTransferFeePreview(); } catch (e) { /* ignore */ } });
+  if (toQtyEl) toQtyEl.addEventListener('input', function () { try { syncTransferFeePreview(); } catch (e) { /* ignore */ } try { syncExchangePreview(); } catch (e) { /* ignore */ } });
   var recAdd = document.getElementById('t-rec-add');
   if (recAdd) recAdd.addEventListener('click', function () { try { addRecipientRow(); } catch (e) { /* ignore */ } try { syncTransferFeePreview(); } catch (e) { /* ignore */ } });
   var srcAdd = document.getElementById('t-source-add');
@@ -245,8 +246,8 @@ function syncTradeTypeUIBase() {
   var legacyCashEdit = false;
   try { legacyCashEdit = !!(editingTradeId && (type === 'buy' || type === 'sell' || type === 'swap')); } catch (e) { legacyCashEdit = false; }
   if (isCash && !legacyCashEdit && sideEl) {
-    var want = ['income', 'expense', 'transfer'];
-    var labels = { income: 'Income', expense: 'Expense', transfer: 'Transfer' };
+    var want = ['income', 'expense', 'transfer', 'exchange'];
+    var labels = { income: 'Income', expense: 'Expense', transfer: 'Transfer', exchange: 'Exchange (fiat → fiat)' };
     var cur = sideEl.value;
     sideEl.innerHTML = '';
     want.forEach(function (v) {
@@ -278,15 +279,16 @@ function syncTradeTypeUIBase() {
   if (type === 'channel') return;
   var isTransfer = type === 'transfer';
   var isSwap = type === 'swap';
+  var isExchange = type === 'exchange';
   var isIncome = type === 'income';
   var isExpense = type === 'expense';
   var isCustody = type === 'custody-in' || type === 'custody-out';
   var isBuySell = type === 'buy' || type === 'sell';
-  setHidden('t-toaccount-row', !isSwap);
+  setHidden('t-toaccount-row', !(isSwap || isExchange));
   // A swap is one record in the UI: its receipt/txid are mirrored on both
   // linked legs, so the attachment row stays available.
   setHidden('t-attach-row', false);
-  setHidden('t-toqty-row', !isSwap);
+  setHidden('t-toqty-row', !(isSwap || isExchange));
   setHidden('t-recipients', !isTransfer);
   setHidden('t-selfrecv-row', !isTransfer);
   setHidden('t-sources-row', !isTransfer);
@@ -311,6 +313,15 @@ function syncTradeTypeUIBase() {
   setHidden('t-feefiat-row', isTransfer);
   setHidden('t-total-row', isTransfer);
   setHidden('t-currency-row', isTransfer);
+  // An exchange is two amounts in two fiats: no fiat total, currency or fee
+  // (the spread is already in the rate they imply).
+  if (isExchange) {
+    setHidden('t-total-row', true);
+    setHidden('t-currency-row', true);
+    setHidden('t-feefiat-row', true);
+    var custX = document.getElementById('t-custom-ccy'); if (custX) custX.hidden = true;
+    var clabX = document.getElementById('t-custom-ccy-label'); if (clabX) clabX.hidden = true;
+  }
   if (isCustody) {
     setHidden('t-total-row', true);
     setHidden('t-currency-row', true);
@@ -332,6 +343,13 @@ function syncTradeTypeUIBase() {
     setLabel('t-qty-hint', 'Total leaving the source — recipients + received back + fee must equal this.');
     setLabel('t-total-label', 'Fiat fee value (optional, leave 0)');
     setLabel('t-total-hint', 'Optional cash fee on top — leave empty when the fee is crypto-only.');
+  } else if (isExchange) {
+    setLabel('t-qty-label', 'You send (in ' + cashTicker + ')');
+    setLabel('t-qty-hint', 'Exactly what left this account, fees and spread included.');
+    setLabel('t-toaccount-label', 'To account');
+    setLabel('t-toaccount-hint', 'Cash accounts in another fiat.');
+    setLabel('t-toqty-label', 'You receive');
+    setLabel('t-toqty-hint', 'Exactly what arrived in the other account. The exchange rate is calculated from the two amounts.');
   } else if (isSwap) {
     setLabel('t-qty-label', 'From quantity (you send)');
     setLabel('t-toqty-label', 'Received quantity');
@@ -443,7 +461,7 @@ function syncTradeTypeUIBase() {
       });
     }
   } catch (e) { /* ignore */ }
-  if (!isTransfer) {
+  if (!isTransfer && !isExchange) {
     // Leaving a transfer must restore the custom-currency input when the
     // (now visible again) Currency select sits on Other….
     try {
@@ -478,6 +496,10 @@ function syncTradeTypeUIBase() {
       if (prevTo && curKept) toSel.value = prevTo;
       else if (toSel.options.length) toSel.selectedIndex = 0;
       if (hint) hint.textContent = 'Both legs belong to one swap — the pair is edited and deleted together.';
+    } else if (toSel && isExchange) {
+      refreshExchangeAccounts(st, fromAcc);
+      var toAccX = accountById(st, toSel.value);
+      setLabel('t-toqty-label', toAccX ? 'You receive (in ' + String(toAccX.ticker || '').toUpperCase() + ')' : 'You receive');
     }
     try {
       var toAccTx = (toSel && isSwap) ? accountById(st, toSel.value) : null;
@@ -499,6 +521,7 @@ function syncTradeTypeUIBase() {
   } catch (e) { /* ignore */ }
   void isBuySell; void isIncome; void isExpense;
   try { syncTransferFeePreview(); } catch (e) { /* ignore */ }
+  try { syncExchangePreview(); } catch (e) { /* ignore */ }
 }
 
 // --- Account-bound record dialog ---
@@ -626,6 +649,9 @@ function openEditTrade(tradeId) {
   try { swapPair = swapPairForTrade(st, tr); } catch (e) { swapPair = null; }
   var srcTr = swapPair ? swapPair.sell : tr;
   var dstTr = swapPair ? swapPair.buy : null;
+  // A plain cross-fiat cash transfer reopens as the Exchange it stands for.
+  var fxEdit = null;
+  try { fxEdit = swapPair ? null : fiatExchangeOf(tr); } catch (e) { fxEdit = null; }
   var sel = document.getElementById('t-account');
   if (sel) {
     sel.innerHTML = '';
@@ -642,7 +668,7 @@ function openEditTrade(tradeId) {
   var sideSel = document.getElementById('t-side');
   if (sideSel) {
     sideSel.disabled = false;
-    var tt = swapPair ? 'swap' : (TRADE_TYPES.indexOf(tr.type) !== -1 ? tr.type : 'buy');
+    var tt = swapPair ? 'swap' : (fxEdit ? 'exchange' : (TRADE_TYPES.indexOf(tr.type) !== -1 ? tr.type : 'buy'));
     // Legacy buy/sell/swap on cash stays editable: ensure the full type
     // list exists before selecting (cash-new mode filters it).
     // Any type the current list lacks (custody records after a cash
@@ -659,6 +685,13 @@ function openEditTrade(tradeId) {
         ooe.textContent = fullLE[v];
         sideSel.appendChild(ooe);
       });
+      // The cash type list (rebuilt by syncTradeTypeUI) keeps this pick.
+      if (tt === 'exchange') {
+        var oox = document.createElement('option');
+        oox.value = 'exchange';
+        oox.textContent = 'Exchange (fiat → fiat)';
+        sideSel.appendChild(oox);
+      }
     }
     sideSel.value = tt;
     // One swap is one record: the pair is edited together, never as a buy
@@ -669,6 +702,28 @@ function openEditTrade(tradeId) {
   syncTradeTypeUI();
   uiSetVal('t-qty', srcTr.qty !== undefined && srcTr.qty !== null ? qtyUiText(srcTr.qty, String(srcTr.symbol || '').toUpperCase()) : '');
   uiSetVal('t-toqty', dstTr && dstTr.qty !== undefined && dstTr.qty !== null ? qtyUiText(dstTr.qty, String(dstTr.symbol || '').toUpperCase()) : '');
+  if (fxEdit) {
+    uiSetVal('t-toqty', qtyUiText(fxEdit.receivedRaw, fxEdit.toSymbol));
+    try {
+      var toSelX = document.getElementById('t-toaccount');
+      if (toSelX) {
+        // A target that no longer qualifies (deleted, or its fiat changed)
+        // stays pickable so the edit never silently retargets the money.
+        if (Array.prototype.some.call(toSelX.options, function (o) { return o.value === fxEdit.toAccountId; })) {
+          toSelX.value = fxEdit.toAccountId;
+          syncTradeTypeUI(); // relabels the received amount in the target fiat
+        } else {
+          var toAccOld = accountById(st, fxEdit.toAccountId);
+          var oOld = document.createElement('option');
+          oOld.value = fxEdit.toAccountId;
+          oOld.textContent = toAccOld ? accountPickLabel(toAccOld) : fxEdit.toAccountId;
+          toSelX.appendChild(oOld);
+          toSelX.value = fxEdit.toAccountId;
+        }
+      }
+      syncExchangePreview();
+    } catch (e) { /* ignore */ }
+  }
   uiSetVal('t-total', srcTr.total !== undefined && srcTr.total !== null ? String(srcTr.total) : '');
   try {
     var cSel = document.getElementById('t-currency');
@@ -698,7 +753,7 @@ function openEditTrade(tradeId) {
   }
   uiSetVal('t-networkfee', srcTr.networkFee !== undefined && srcTr.networkFee !== null ? qtyUiText(srcTr.networkFee, String(srcTr.symbol || '').toUpperCase()) : '');
   uiSetVal('t-custodyfee', tr.type === 'custody-out' && srcTr.networkFee !== undefined && srcTr.networkFee !== null ? qtyUiText(srcTr.networkFee, String(srcTr.symbol || '').toUpperCase()) : '');
-  if (tr.type === 'transfer') {
+  if (tr.type === 'transfer' && !fxEdit) {
     // Recipients replace the old single-destination inputs: stored outputs
     // repopulate row-for-row; legacy records migrate to one row on open.
     // The same-account remainder is filled from selfQty, or derived for an

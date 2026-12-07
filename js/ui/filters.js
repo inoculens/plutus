@@ -139,6 +139,7 @@ function buildAccountFilter(st, tickers, effective) {
 
 function tradeTypeLabel(t) {
   if (t === 'swap') return 'Swap';
+  if (t === 'exchange') return 'Exchange';
   if (t === 'sell') return 'Sell';
   if (t === 'transfer') return 'Transfer';
   if (t === 'income') return 'Income';
@@ -221,6 +222,7 @@ function buildTradeTypeFilter(acc, atrades) {
   // already targets swaps, so the checkbox stays reachable after deletion).
   var uiTypes = TRADE_TYPES.slice();
   if ((counts.swap || 0) > 0 || (cur && cur.indexOf('swap') !== -1)) uiTypes.push('swap');
+  if ((counts.exchange || 0) > 0 || (cur && cur.indexOf('exchange') !== -1)) uiTypes.push('exchange');
   function optRow(labelText, checked, type) {
     var lab = document.createElement('label');
     lab.className = 'filter-opt';

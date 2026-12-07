@@ -256,7 +256,10 @@ function onTradeSubmit(ev) {
   var st0 = loadState();
   var main = st0.settings.mainCurrency;
   var rawSide = uiVal('t-side', 'buy');
-  var side = (TRADE_TYPES.indexOf(rawSide) !== -1 || rawSide === 'swap') ? rawSide : 'buy';
+  // A fiat exchange is saved as a single-recipient cross-fiat transfer: from
+  // here on it follows the transfer path with one synthesized recipient row.
+  var isExchange = rawSide === 'exchange';
+  var side = isExchange ? 'transfer' : ((TRADE_TYPES.indexOf(rawSide) !== -1 || rawSide === 'swap') ? rawSide : 'buy');
   var list = Array.isArray(st0.accounts) ? st0.accounts : [];
   var acc = accountById(st0, uiVal('t-account', '')) || list[0];
   if (!acc) { tradeFormError('Create your first account to enable Add record.'); return; }
@@ -264,6 +267,10 @@ function onTradeSubmit(ev) {
   var accountId = acc.id;
   var isCashAcc = isCashKind(acc.kind);
   var isEditing = !!(editingTradeId);
+  if (isExchange && !isCashAcc) {
+    tradeFormError('Exchange is for cash accounts — use Swap for assets.');
+    return;
+  }
   if (isCashAcc && (side === 'custody-in' || side === 'custody-out')) {
     tradeFormError('Third-party custody records are for asset accounts, not cash ledgers.');
     return;
@@ -390,8 +397,17 @@ function onTradeSubmit(ev) {
   var toAccCash = null;
   var isCrossFiat = false;
   if (side === 'transfer') {
-    var srcRows = readSourceRows();
-    var recRows = readRecipientRows();
+    var srcRows = isExchange ? [] : readSourceRows();
+    var recRows;
+    if (isExchange) {
+      var exRows = exchangeRecipientRows(st0, acc);
+      if (exRows.error) { tradeFormError(exRows.error); return; }
+      recRows = exRows.rows;
+      // Hidden transfer-only inputs must not leak into an exchange.
+      uiSetVal('t-selfrecv', '');
+    } else {
+      recRows = readRecipientRows();
+    }
     var multiSource = transferHasAdditionalSources(srcRows);
     var srcBuilt = null;
     if (multiSource) {

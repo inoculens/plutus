@@ -95,6 +95,7 @@
   }
   /* Once measured (syncTradeHeadRows) on a line below the pinned corner, the
      cap lifts: the pill runs the full width under the ▾ ✎ 🗑 buttons. */
+  .trade-head .side.head-own-row,
   .trade-head .trade-now.head-own-row,
   .trade-head .trade-pair.head-own-row,
   .trade-head .trade-dup.head-own-row { max-width: none; }
@@ -135,15 +136,17 @@
   .trade-head .trade-more { margin-right: 0.25rem; }
   .trade-head .trade-pair { order: 3; }
   .trade-block.is-swap .trade-head .trade-actions { order: 4; }
-  .trade-block.is-swap .trade-head .trade-now { order: 5; }
-  .trade-block.is-swap .trade-head .trade-what { order: 6; }
-  .trade-block.is-swap .trade-head .trade-id { order: 7; }
-  .trade-head .trade-now { order: 4; }
+  /* The record # sits right after the type pill (as on desktop), above the
+     route/title row — never trailing under it. */
+  .trade-block.is-swap .trade-head .trade-id { order: 5; }
+  .trade-block.is-swap .trade-head .trade-now { order: 6; }
+  .trade-block.is-swap .trade-head .trade-what { order: 7; }
+  .trade-head .trade-id { order: 4; }
+  .trade-head .trade-now { order: 5; }
   /* Duplicate-tx pill: right after the type/pair, capped short of the
      pinned ▾ ✎ 🗑 corner like the other line-1 pills. */
   .trade-head .trade-dup { order: 3; max-width: calc(100% - 7rem); overflow: hidden; text-overflow: ellipsis; }
-  .trade-head .trade-what { order: 5; }
-  .trade-head .trade-id { order: 6; flex-basis: 100%; max-width: fit-content; }
+  .trade-head .trade-what { order: 6; }
   /* The route pill is a mini flex row: the text trims with an ellipsis and
      the ⓘ badge sits right after it, in continuation of the text — never on a
      line of its own. The text is the only part that may shrink, so the

@@ -41,7 +41,7 @@ function tradeBlock(t, main, accountNameById, kind, fifoCtx, swapInfo, viewScope
   var isSwap = !!(t && typeof t.swapId === 'string' && t.swapId !== '');
   var swap = (isSwap && swapInfo) ? swapInfo[t.swapId] : null;
   if (isSwap) { try { box.classList.add('is-swap'); } catch (e) { /* ignore */ } }
-  var meta = isSwap ? tradeTypeMeta('swap') : tradeTypeMeta(t.type);
+  var meta = isSwap ? tradeTypeMeta('swap') : tradeTypeMeta(tradeUiType(t) || t.type);
   var side = document.createElement('span');
   side.className = 'side ' + meta.cls;
   side.textContent = meta.label;
@@ -301,7 +301,9 @@ function tradeBlock(t, main, accountNameById, kind, fifoCtx, swapInfo, viewScope
   if (t.type === 'transfer') {
     var tSym = String(t.symbol || '').toUpperCase();
     var outsC = transferOutputsOf(t);
-    box.appendChild(primary(statRow('Moved', qa(t.qty, tSym), t.qty, false)));
+    var fxEx = null;
+    try { fxEx = fiatExchangeOf(t); } catch (e) { fxEx = null; }
+    box.appendChild(primary(statRow(fxEx ? 'Sent' : 'Moved', qa(t.qty, tSym), t.qty, false)));
     var currentScopeIds = Array.isArray(viewScopeIds) ? viewScopeIds : [];
     var currentSourceLegs = transferSourceLegs(t).filter(function (leg) { return currentScopeIds.indexOf(leg.accountId) !== -1; });
     if (transferSourceLegs(t).length > 1 && currentSourceLegs.length) {
@@ -405,6 +407,12 @@ function tradeBlock(t, main, accountNameById, kind, fifoCtx, swapInfo, viewScope
       if (recLab) infoDot(recLab, openRecips, recVal);
     })(recRow, recLines);
     box.appendChild(recRow);
+    // Exchange: the rate the owner got, derived from the two amounts (the
+    // form also shows the inverse; the card keeps one line that fits).
+    if (fxEx) {
+      var fxR = fiatExchangeRate(fxEx.sent, fxEx.received);
+      box.appendChild(rateRow('Exchange rate', fxR === null ? '—' : '1 ' + fxEx.fromSymbol + ' = ' + fiatRateText(fxR) + ' ' + fxEx.toSymbol));
+    }
     if ((Number(t.total) > 0 || Number(t.fee) > 0)) {
       box.appendChild(statRow('Fiat cost', fmtMoney(n.netMain, main), n.netMain, false));
     }

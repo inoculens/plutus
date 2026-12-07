@@ -57,6 +57,7 @@ function fmtFeeAmount(t) {
 
 function tradeTypeMeta(type) {
   if (type === 'swap') return { label: 'Swap', cls: 'side-swap' };
+  if (type === 'exchange') return { label: 'Exchange', cls: 'side-transfer' };
   if (type === 'sell') return { label: 'Sell', cls: 'side-sell' };
   if (type === 'transfer') return { label: 'Transfer', cls: 'side-transfer' };
   if (type === 'custody-in') return { label: 'Custody in', cls: 'side-income' };
@@ -68,9 +69,11 @@ function tradeTypeMeta(type) {
 
 // The type a record presents as in the UI. Swap legs keep their real
 // buy/sell `type` for all ledger math; only the visible list/filter says
-// Swap. Empty string for unknown shapes.
+// Swap. A plain cross-fiat cash transfer presents as Exchange the same way.
+// Empty string for unknown shapes.
 function tradeUiType(t) {
   if (t && typeof t.swapId === 'string' && t.swapId !== '') return 'swap';
+  if (t && t.type === 'transfer' && fiatExchangeOf(t)) return 'exchange';
   var k = String((t && t.type) || '').toLowerCase();
   return TRADE_TYPES.indexOf(k) !== -1 ? k : '';
 }
@@ -398,6 +401,7 @@ function resolveExecPrice(t, main, kind) {
 // legs afterwards via record edit instead.
 function tradeLedgerAllowed(isCashAcc, side) {
   if (side === 'swap') return false;
+  if (side === 'exchange') return !!isCashAcc;
   if (side === 'transfer') {
     if (isCashAcc) return true;
     try { return assetLedgersOn(peekState()); } catch (e) { return true; }

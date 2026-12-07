@@ -492,7 +492,9 @@ function syncTradeHeadRows() {
       if (!when) { // no date pill: nothing to measure against
         continue;
       }
-      var pills = head.querySelectorAll('.trade-now, .trade-pair, .trade-dup, .trade-what, .trade-id');
+      // The type pill (.side) is measured too: a long one (TRANSFER,
+      // EXCHANGE) next to the date can reach the pinned corner on a phone.
+      var pills = head.querySelectorAll('.side, .trade-now, .trade-pair, .trade-dup, .trade-what, .trade-id');
       if (!pills.length) {
         continue;
       }
@@ -520,6 +522,7 @@ function syncTradeHeadRows() {
       } catch (e) { /* shimmed layouts keep a plain pass */ }
       // Margins left by the previous pass would skew this measurement: drop
       // them first so every read below is the pill's natural CSS position.
+      try { when.style.marginRight = ''; } catch (e) { /* ignore */ }
       for (var k = 0; k < pills.length; k++) {
         try { pills[k].style.marginTop = ''; } catch (e) { /* ignore */ }
         try { pills[k].style.marginRight = ''; } catch (e) { /* ignore */ }
@@ -550,7 +553,10 @@ function syncTradeHeadRows() {
                 }
               } catch (e2) { force = null; }
               if (force !== null && force > 0) {
-                pill.style.marginRight = force + 'px';
+                // The type pill breaks the line from the date's side, so the
+                // pills after it (the record #) can still share its new row.
+                var isSide = !!(pill.classList && pill.classList.contains('side'));
+                (isSide ? when : pill).style.marginRight = force + 'px';
                 // The margin takes effect on the next layout: read the pill's
                 // new row (the read flushes it), then lift the cap for that
                 // row and park it band + one row-gap below the buttons.

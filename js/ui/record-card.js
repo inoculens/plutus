@@ -412,6 +412,15 @@ function tradeBlock(t, main, accountNameById, kind, fifoCtx, swapInfo, viewScope
     if (fxEx) {
       var fxR = fiatExchangeRate(fxEx.sent, fxEx.received);
       box.appendChild(rateRow('Exchange rate', fxR === null ? '—' : '1 ' + fxEx.fromSymbol + ' = ' + fiatRateText(fxR) + ' ' + fxEx.toSymbol));
+      // Official fixing it was booked with (its frozen fiat locks, no
+      // network) and the spread the owner paid against it.
+      var fxOff = null;
+      try { fxOff = fiatExchangeOfficialOf(t, fxEx); } catch (e) { fxOff = null; }
+      if (fxOff) {
+        var offParts = fiatOfficialCardParts(fxOff, fxEx.fromSymbol, fxEx.toSymbol, t.date);
+        box.appendChild(rateRow(offParts.label, offParts.value));
+        box.appendChild(rateRow('Spread', fiatSpreadText(fiatExchangeSpread(fxEx.sent, fxEx.received, fxOff.rate), fxEx.toSymbol, true)));
+      }
     }
     if ((Number(t.total) > 0 || Number(t.fee) > 0)) {
       box.appendChild(statRow('Fiat cost', fmtMoney(n.netMain, main), n.netMain, false));

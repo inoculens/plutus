@@ -36,6 +36,7 @@ function buildTradeForm() {
     '<div id="t-toqty-row" hidden><label for="t-toqty" id="t-toqty-label">Received quantity' + infoPill('', 't-toqty-hint') + '</label>' +
     '<input id="t-toqty" autocomplete="off" inputmode="decimal" placeholder="e.g. 15.2">' +
     '<p class="fld-hint" id="t-exchange-rate" role="status" hidden></p>' +
+    '<p class="fld-hint" id="t-exchange-official" role="status" hidden></p>' +
     '</div>' +
     '<div id="t-recipients" hidden><span class="fld-label">Recipients' + infoPill('One transaction, many recipients — internal moves keep their cost basis, external rows spend by default. Amount that stayed here goes in Received back below.', 't-rec-hint') + '</span>' +
     '<div id="t-rec-list"></div>' +
@@ -98,6 +99,12 @@ function buildTradeForm() {
   form.addEventListener('submit', onTradeSubmit);
   var dateEl = document.getElementById('t-date');
   if (dateEl) wireDateInput(dateEl);
+  // The official rate an exchange is compared with is the fixing of its date.
+  if (dateEl) {
+    ['input', 'change'].forEach(function (evName) {
+      dateEl.addEventListener(evName, function () { try { syncExchangePreview(); } catch (e) { /* ignore */ } });
+    });
+  }
   var acctSel = document.getElementById('t-account');
   if (acctSel) {
     acctSel.addEventListener('change', function () { syncLockedSymbol(); syncTradeTypeUI(); });

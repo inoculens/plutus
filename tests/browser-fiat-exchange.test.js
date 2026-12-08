@@ -3,7 +3,8 @@
 // Fiat exchange through the real form, in a real browser: a cash account
 // offers Exchange, the rate is shown live from the two amounts, the record is
 // stored as a plain cross-fiat transfer, reads back as Exchange (card pill,
-// rate row) and reopens as Exchange for editing; on a phone its pills stay
+// rate row, official rate and spread) and reopens as Exchange for editing;
+// on a phone its pills stay
 // clear of the record's button corner. Network blocked except a
 // stubbed official RON fixing. All figures are invented.
 const http = require('node:http');
@@ -84,6 +85,22 @@ const state = JSON.stringify({
   assert.match(form.qtyLabel, /You send \(in EUR\)/);
   assert.match(form.toqtyLabel, /You receive \(in RON\)/);
 
+  // Official comparison: the RON fixing of the record date (stubbed 0.201
+  // RON→EUR, so 1 EUR = 4.97512 RON); 995.3 received beats it slightly.
+  await page.waitForFunction(() => /^Official:/.test(document.getElementById('t-exchange-official').textContent), null, { timeout: 15000 })
+    .catch(async () => { throw new Error('no official line: ' + await page.evaluate(() => document.getElementById('t-exchange-official').textContent)); });
+  const official = await page.evaluate(() => document.getElementById('t-exchange-official').textContent);
+  assert.match(official, /1 EUR = 4\.97512 RON \(ECB 2025-03-04\)/);
+  assert.match(official, /Spread: −0\.03% · 0\.28 RON more than at the official rate/);
+  // A worse deal reads as a positive spread, live as the amount changes.
+  const worse = await page.evaluate(() => {
+    const e = document.getElementById('t-toqty'); e.value = '990'; e.dispatchEvent(new Event('input', { bubbles: true }));
+    const txt = document.getElementById('t-exchange-official').textContent;
+    e.value = '995.3'; e.dispatchEvent(new Event('input', { bubbles: true }));
+    return txt;
+  });
+  assert.match(worse, /Spread: 0\.50% · 5\.02 RON less than at the official rate/);
+
   // Save. The RON arrival locks its own official fixing; the network is
   // blocked, so that day's rate is seeded into the FX cache.
   async function save() {
@@ -119,6 +136,12 @@ const state = JSON.stringify({
     return row ? row.textContent : '';
   });
   assert.match(card, /1 EUR = 4\.9765 RON/);
+  const cardOfficial = await page.evaluate(() => {
+    const v = l => { const r = document.querySelector('.rate-line[data-label="' + l + '"] .stat-val'); return r ? r.textContent : ''; };
+    return { official: v('ECB rate'), spread: v('Spread') };
+  });
+  assert.equal(cardOfficial.official, '1 EUR = 4.97512 RON', 'booked official rate, from the frozen locks');
+  assert.equal(cardOfficial.spread, '−0.03% · gained 0.28 RON');
 
   // Edit: reopens as Exchange with both amounts; a new received amount saves.
   const reopened = await page.evaluate((id) => {

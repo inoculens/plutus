@@ -562,16 +562,26 @@
       });
     }
 
+    // Redraw when the plot's own width changes, not only the window's: a
+    // draw while home is hidden (an account view open, a paint before
+    // layout) measures 0 and falls back to the desktop shape, and showing
+    // home again fires no window resize, so the phone shape never came back.
     var resizeFrame = 0;
-    root.addEventListener('resize', function () {
+    var syncPlotWidth = function () {
       if (resizeFrame || !active) return;
       resizeFrame = root.requestAnimationFrame(function () {
         resizeFrame = 0;
+        if (!active) return;
         var svg = byId('history-plot');
         var w = svg ? Math.round(svg.getBoundingClientRect().width) : 0;
         if (w && Math.abs(w - lastPlotWidth) > 1) draw();
       });
-    });
+    };
+    root.addEventListener('resize', syncPlotWidth);
+    var plotForObserver = byId('history-plot');
+    if (plotForObserver && typeof root.ResizeObserver === 'function') {
+      new root.ResizeObserver(syncPlotWidth).observe(plotForObserver);
+    }
 
     var fromInput = byId('history-date-from');
     var toInput = byId('history-date-to');
@@ -1329,7 +1339,7 @@
     gridText.forEach(function (text) { axisLongest = Math.max(axisLongest, text.length); });
     var left = Math.min(Math.round(width * 0.3), Math.max(36, Math.ceil(axisLongest * 6.3) + 14));
     svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
-    lastPlotWidth = width;
+    lastPlotWidth = measured > 0 ? width : 0;
     var start = validPoints[0].at;
     var end = Math.max(start + 1, range.end);
     // The newest live reading is the current value. Ending the axis at the

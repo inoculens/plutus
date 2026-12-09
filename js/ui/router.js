@@ -68,10 +68,44 @@ function navHome() {
 // (real navigation); re-renders of the same page keep the scroll position.
 var lastRouteId = null;
 
+// A repaint of the same page keeps the reader where they were. render()
+// empties and rebuilds the visible view, so for a moment inside it the page
+// is only as tall as what is rebuilt so far; any layout read in that window
+// (text fitting, the ⓘ gate, a browser's own layout pass) clamps the scroll
+// to that short page, i.e. near the top, and the rebuilt content then shows
+// from there. Repaints that land on their own (saving a record, the sync's
+// price-history step, price refreshes) jumped the account page to the top
+// while the owner was reading further down. render() and route() note the
+// position first and put it back after, unless route() navigated to another
+// page.
+function paintScrollNote() {
+  var x = 0;
+  var y = 0;
+  try {
+    if (typeof window === 'undefined') return null;
+    x = Number(window.scrollX != null ? window.scrollX : window.pageXOffset) || 0;
+    y = Number(window.scrollY != null ? window.scrollY : window.pageYOffset) || 0;
+  } catch (e) { return null; }
+  return { routeId: lastRouteId, x: x, y: y };
+}
+
+function paintScrollRestore(note) {
+  if (!note || lastRouteId !== note.routeId) return; // navigation starts at the top
+  try {
+    var x = Number(window.scrollX != null ? window.scrollX : window.pageXOffset) || 0;
+    var y = Number(window.scrollY != null ? window.scrollY : window.pageYOffset) || 0;
+    if (Math.abs(y - note.y) < 1 && Math.abs(x - note.x) < 1) return;
+    window.scrollTo(note.x, note.y); // a page that really got shorter clamps by itself
+  } catch (e) { /* ignore */ }
+}
+
 function route() {
   var home = document.getElementById('view-home');
   var det = document.getElementById('view-account');
   if (!home || !det) return;
+  // navTo() (saving a record lands here) and popstate rebuild the page
+  // without render(): keep the position here too.
+  var scrollNote = paintScrollNote();
   var id = accountDetailId();
   // Record selection belongs to the account page: it ends when the reader
   // leaves it (or opens another account). A drag in flight is abandoned too.
@@ -134,6 +168,7 @@ function route() {
   try { syncTradeSearch(); } catch (e) { /* ignore */ }
   syncTradeFab();
   try { syncSelectTab(); } catch (e) { /* ignore */ }
+  paintScrollRestore(scrollNote);
 }
 
 // Trade entry lives inside accounts only; first-run onboarding keeps its own CTA.

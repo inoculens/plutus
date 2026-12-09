@@ -241,6 +241,7 @@ function earlyCryptoPaint(syms, kinds, mainNow, isCurrent) {
 
 function render() {
   idlePaintSatisfied(); // this full paint covers any waiting background one
+  var scrollNote = paintScrollNote(); // same-page repaints keep the position
   var st;
   try {
     st = loadState();
@@ -263,6 +264,7 @@ function render() {
   refreshDisplayRates(st); // fill missing historical pairs, then repaint once
   try { syncInfoDots(); } catch (e) { /* hide decorative ⓘ where nothing overflows */ }
   try { syncTradeHeadRows(); } catch (e) { /* pinned-corner caps follow the wrap */ }
+  paintScrollRestore(scrollNote);
 }
 
 // Fire-and-forget: fetch historical FX pairs AND historical execution prices

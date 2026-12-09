@@ -50,6 +50,7 @@ function cashBalance(allTrades, accountId, main, floatIncome) {
   var inMain = 0;
   var ticker = '';
   var mainU = String(main || '').toUpperCase();
+  var fiats = dict();
   // Realization map: consumed income locks at spend rates, remainder floats.
   // Built once per balance so the total is remainder x current by construction.
   var realMap = null;
@@ -63,20 +64,7 @@ function cashBalance(allTrades, accountId, main, floatIncome) {
       // Destination leg is denominated in the arrival fiat: its own lock
       // wins; a main-fiat arrival is 1 by definition. Multi-output rows may
       // carry their own toSymbol, so look up this account's row first.
-      var toSym = (t.toSymbol === undefined || t.toSymbol === null || String(t.toSymbol).trim() === '')
-        ? String(t.symbol || '').toUpperCase()
-        : String(t.toSymbol).trim().toUpperCase();
-      try {
-        var outsR = transferOutputsOf(t);
-        for (var oiR = 0; oiR < outsR.length; oiR++) {
-          var oR = outsR[oiR];
-          if (!isTransferOutputInternal(oR) || String(oR.toAccountId).trim() !== accountId) continue;
-          if (oR.toSymbol !== undefined && oR.toSymbol !== null && String(oR.toSymbol).trim() !== '') {
-            toSym = String(oR.toSymbol).trim().toUpperCase();
-          }
-          break;
-        }
-      } catch (e) { /* keep the legacy symbol */ }
+      var toSym = cashArrivalFiat(t, accountId);
       if (toSym === mainU) return 1;
       if (t.toFxLock) return ledgerFxRate(t.toFxLock);
     } else if (t.fromFxLock) {
@@ -102,6 +90,8 @@ function cashBalance(allTrades, accountId, main, floatIncome) {
     }
     if (!isFinite(signed) || signed === 0) return;
     native += signed;
+    var legFiat = isSrc ? String(t.symbol || '').toUpperCase() : cashArrivalFiat(t, accountId);
+    if (legFiat) fiats[legFiat] = true;
     // Realization: holdings float, spending locks. A consumed income's value
     // is remainder x today + consumed x spend-day (already in realMap), so a
     // fully spent account nets to exactly zero. Every other leg — expenses,
@@ -118,7 +108,54 @@ function cashBalance(allTrades, accountId, main, floatIncome) {
   });
   // Tidy binary dust; keep the sign of tiny remainders at exactly 0.
   function tidy(v) { return (Math.abs(v) < 1e-9) ? 0 : Math.round(v * 100) / 100; }
-  return { native: tidy(native), main: tidy(inMain), ticker: ticker };
+  var nativeT = tidy(native);
+  // What is held is worth balance x today's fixing. The per-leg sum above
+  // only equals that when every outflow consumed income (realization); an
+  // outflow by transfer or exchange stays on its own day's lock, so the sum
+  // keeps the FX drift between the days as a phantom value (an emptied USD
+  // account showing EUR 0.17). Float the balance itself whenever its one
+  // fiat has a current rate; an empty balance is worth exactly 0 regardless.
+  if (nativeT === 0) return { native: 0, main: 0, ticker: ticker };
+  if (doFloat) {
+    var fiatList = Object.keys(fiats);
+    if (fiatList.length === 1) {
+      var nowRate = cashCurrentRate(fiatList[0], mainU);
+      if (nowRate !== null) inMain = native * nowRate;
+    }
+  }
+  return { native: nativeT, main: tidy(inMain), ticker: ticker };
+}
+
+// The fiat a transfer leg arrives in at accountId (an exchange's output
+// carries its own toSymbol; otherwise the transfer's symbol).
+function cashArrivalFiat(t, accountId) {
+  var sym = (t.toSymbol === undefined || t.toSymbol === null || String(t.toSymbol).trim() === '')
+    ? String(t.symbol || '').toUpperCase()
+    : String(t.toSymbol).trim().toUpperCase();
+  try {
+    var outs = transferOutputsOf(t);
+    for (var i = 0; i < outs.length; i++) {
+      var o = outs[i];
+      if (!isTransferOutputInternal(o) || String(o.toAccountId).trim() !== accountId) continue;
+      if (o.toSymbol !== undefined && o.toSymbol !== null && String(o.toSymbol).trim() !== '') sym = String(o.toSymbol).trim().toUpperCase();
+      break;
+    }
+  } catch (e) { /* keep the transfer's symbol */ }
+  return sym;
+}
+
+// Today's fixing fiat -> main from the FX cache, or null when not fetched
+// yet (the caller keeps the per-record value until it is).
+function cashCurrentRate(fiat, mainU) {
+  if (!fiat || !mainU) return null;
+  if (fiat === mainU) return 1;
+  try {
+    var dk = todayStr();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dk)) return null;
+    var hit = getCachedRate(dk, fiat, mainU);
+    var r = hit ? Number(hit.rate) : NaN;
+    return (isFinite(r) && r > 0) ? r : null;
+  } catch (e) { return null; }
 }
 
 // Ledger tree: income/expense (and legacy ledger-carrying buy/sell) trades

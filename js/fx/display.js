@@ -7,8 +7,9 @@
 // per trade: only the trade currency (plus frozen exec / tagged override
 // fiats, which ride the same pair when they match) ever needs converting.
 // Optional kinds ({accountId: kind}) additionally prefetches today's rate
-// for open cash income — holdings float, so the current fixing is needed
-// alongside the frozen trade-date locks.
+// of every cash account's fiat — holdings float (a cash balance is worth
+// balance x today's fixing), so the current fixing is needed alongside the
+// frozen trade-date locks.
 function displayPairs(trades, main, kinds) {
   var m = String(main || '').toUpperCase();
   var seen = {};
@@ -45,12 +46,27 @@ function displayPairs(trades, main, kinds) {
     if (c) need(d, c);
     needLock(t.fromFxLock, d);
     needLock(t.toFxLock, d);
-    if (!c) return;
-    if (kinds && t.type === 'income' && c !== m) {
+    // A cash balance is valued at today's fixing of its fiat (cashBalance),
+    // whichever records funded it: income, transfers in or exchanges.
+    if (kinds) {
       var kd = '';
       try { kd = kinds[t.accountId] || ''; } catch (e) { kd = ''; }
-      if (isCashKind(kd)) needToday(c);
+      if (isCashKind(kd)) {
+        if (t.type === 'income' && c && c !== m) needToday(c);
+        needToday(t.symbol);
+      }
+      if (t.type === 'transfer') {
+        try {
+          transferOutputsOf(t).forEach(function (o) {
+            if (!isTransferOutputInternal(o)) return;
+            var ok = '';
+            try { ok = kinds[String(o.toAccountId).trim()] || ''; } catch (e) { ok = ''; }
+            if (isCashKind(ok)) needToday(o.toSymbol || t.toSymbol || t.symbol);
+          });
+        } catch (eO) { /* no arrival fiat to price */ }
+      }
     }
+    if (!c) return;
     // Frozen exec quote in another fiat needs its own historical rate to
     // render in the current main (deduped by `seen` when it matches a leg).
     // Same for a fiat-tagged manual override (Exec falls back to it).

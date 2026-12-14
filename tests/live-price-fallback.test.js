@@ -281,7 +281,7 @@ async function main() {
   const reusedTicker = createApp(url => {
     if (url.includes('api.coingecko.com')) return Promise.resolve({ ok: false, status: 429 });
     if (url.includes('binance')) {
-      reusedTickerRequests++;
+      if (url.includes('MATIC')) reusedTickerRequests++;
       return Promise.resolve({ ok: true, json: () => Promise.resolve([{ symbol: 'MATICUSDT', price: '0.4' }]) });
     }
     return Promise.resolve({ ok: false, status: 451 });
@@ -289,7 +289,7 @@ async function main() {
   assert.equal(reusedTicker.venueHasSymbol('binance', 'MATIC'), false);
   assert.equal((await reusedTicker.refreshAllPrices(['MATIC'], 'USD', { MATIC: 'crypto' })).MATIC, null,
     'a renamed or migrated ticker is never priced from a same-named Binance pair');
-  assert.equal(reusedTickerRequests, 0, 'non-whitelisted tickers do not cost a Binance request');
+  assert.equal(reusedTickerRequests, 0, 'a migrated ticker is asked as its successor (POL), never under its old name');
   const mappedTickers = Object.keys(reusedTicker.SYMBOL_MAP);
   Object.keys(reusedTicker.VENUE_SYMBOLS).forEach(venue => reusedTicker.venueSymbolList(venue).forEach(symbol =>
     assert(mappedTickers.includes(symbol), venue + ' ' + symbol + ' must have a verified SYMBOL_MAP entry before a venue may price it')));

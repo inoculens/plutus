@@ -231,8 +231,11 @@ function fetchStooqCryptoHistory(sym, dateStr, vs) {
 
 // Coinbase Exchange public candles, daily granularity (no key, CORS-enabled).
 // Tried right after the public archive: majors USD books, converted at
-// the official (ECB-first) fixing of that day.
-var COINBASE_SYMBOLS = ['BTC', 'ETH', 'SOL', 'XRP', 'ADA', 'DOGE', 'AVAX', 'LINK', 'DOT', 'LTC', 'BCH'];
+// the official (ECB-first) fixing of that day. MATIC-USD is delisted but
+// still serves its candles: the only deep source for Polygon's days before
+// the POL migration (the archive starts at POL, CoinGecko's free history
+// stops at 365 days); POL-USD carries on from the migration day.
+var COINBASE_SYMBOLS = ['BTC', 'ETH', 'SOL', 'XRP', 'ADA', 'DOGE', 'AVAX', 'LINK', 'DOT', 'LTC', 'BCH', 'MATIC', 'POL'];
 function fetchCoinbaseHistory(sym, dateStr, vs) {
   var s = String(sym || '').trim().toUpperCase();
   var c = String(vs || '').trim().toUpperCase();
@@ -382,7 +385,11 @@ function fetchHistoricalPrice(symbol, dateStr, vs, kind) {
     }
     return Promise.resolve(null);
   }
-  return fetchHistoricalCryptoPrice(sym, day, cur).then(function (p) {
+  // A migrated asset (MATIC / POL) reads the market of its ticker on that
+  // day, so both tickers share one continuous history.
+  var mkt = marketSymbolOn(sym, day);
+  return fetchHistoricalCryptoPrice(mkt, day, cur).then(function (p) {
+    if (mkt !== sym) histDiagCopy(mkt, sym, day, cur);
     if (isFinite(Number(p)) && Number(p) > 0) return Number(p);
     if (stableToUsd(sym)) {
       if (cur === 'USD') return 1.0;

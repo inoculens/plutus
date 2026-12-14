@@ -180,6 +180,28 @@ function fetchCryptoConsensus(symbols, vs) {
     var u = String(s || '').trim().toUpperCase();
     if (u && syms.indexOf(u) === -1) syms.push(u);
   });
+  // A migrated ticker (MATIC) is priced as the ticker its asset trades under
+  // today (POL, 1:1): its own markets are delisted and their quotes stale.
+  var marketOf = {};
+  var renamed = false;
+  syms.forEach(function (s) {
+    marketOf[s] = marketSymbolOn(s, '');
+    if (marketOf[s] !== s) renamed = true;
+  });
+  if (renamed) {
+    var markets = [];
+    syms.forEach(function (s) { if (markets.indexOf(marketOf[s]) === -1) markets.push(marketOf[s]); });
+    return fetchCryptoConsensus(markets, cur).then(function (res) {
+      var out = { prices: {}, sources: {}, asked: res.asked, reached: res.reached };
+      syms.forEach(function (s) {
+        var m = marketOf[s];
+        out.prices[s] = Object.prototype.hasOwnProperty.call(res.prices, m) ? res.prices[m] : null;
+        out.sources[s] = Object.prototype.hasOwnProperty.call(res.sources, m) ? res.sources[m] : [];
+        if (m !== s) lastPriceSources[s] = out.sources[s];
+      });
+      return out;
+    });
+  }
   var empty = { prices: {}, sources: {}, asked: 0, reached: 0 };
   syms.forEach(function (s) { empty.prices[s] = null; empty.sources[s] = []; });
   var f = (typeof window !== 'undefined' && window.fetch) ? window.fetch.bind(window) : null;

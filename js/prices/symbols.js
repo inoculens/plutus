@@ -114,6 +114,47 @@ var SYMBOL_MAP = {
   XAUT: 'tether-gold'
 };
 
+// Migrated assets: ONE continuous asset under two tickers. Polygon swapped
+// MATIC for POL 1:1, with no price step: the markets of the days before `day`
+// (UTC) are the old ticker's, from `day` on the new one's (the first day POL
+// traded as the network token). Either ticker reads the same spliced price
+// history, and both price live as the new ticker: the old one's markets are
+// delisted and its CoinGecko quote stopped updating.
+var ASSET_SUCCESSIONS = [
+  { from: 'MATIC', to: 'POL', day: '2024-09-04' }
+];
+
+function assetSuccession(sym) {
+  var s = String(sym || '').trim().toUpperCase();
+  for (var i = 0; i < ASSET_SUCCESSIONS.length; i++) {
+    if (ASSET_SUCCESSIONS[i].from === s || ASSET_SUCCESSIONS[i].to === s) return ASSET_SUCCESSIONS[i];
+  }
+  return null;
+}
+
+// The ticker whose markets price `sym` on `day` (YYYY-MM-DD; today when
+// omitted). Any ticker outside a succession is its own market.
+function marketSymbolOn(sym, day) {
+  var s = String(sym || '').trim().toUpperCase();
+  var x = assetSuccession(s);
+  if (!x) return s;
+  var d = (typeof day === 'string' && /^\d{4}-\d{2}-\d{2}/.test(day)) ? day.slice(0, 10) : '';
+  if (!d) return x.to;
+  return d < x.day ? x.from : x.to;
+}
+
+// [{sym, start, end}] (ms): the market ticker of each part of [start, end],
+// split at the migration day when the range crosses it.
+function marketSymbolSegments(sym, start, end) {
+  var s = String(sym || '').trim().toUpperCase();
+  var x = assetSuccession(s);
+  if (!x) return [{ sym: s, start: start, end: end }];
+  var cut = Date.parse(x.day + 'T00:00:00Z');
+  if (end <= cut) return [{ sym: x.from, start: start, end: end }];
+  if (start >= cut) return [{ sym: x.to, start: start, end: end }];
+  return [{ sym: x.from, start: start, end: cut }, { sym: x.to, start: cut, end: end }];
+}
+
 // Commodities / precious metals / energy, quoted in USD on Stooq (spot for
 // metals, front-month futures for energy/materials). Keys are the account
 // tickers users type; values are Stooq codes (lowercase). Tickers containing

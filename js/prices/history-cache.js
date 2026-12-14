@@ -226,6 +226,16 @@ function histDiagNote(sym, day, vs, text) {
 function histDiagClear(sym, day, vs) {
   try { delete histDiag[String(sym || '').toUpperCase() + '|' + String(day || '').slice(0, 10) + '|' + String(vs || '').toUpperCase() + '|crypto']; } catch (e) { /* ignore */ }
 }
+// A lookup made under another market ticker (MATIC's days for a POL account)
+// reports its causes under the account's own ticker too.
+function histDiagCopy(fromSym, toSym, day, vs) {
+  try {
+    var tail = '|' + String(day || '').slice(0, 10) + '|' + String(vs || '').toUpperCase() + '|crypto';
+    var src = histDiag[String(fromSym || '').toUpperCase() + tail];
+    var dst = String(toSym || '').toUpperCase() + tail;
+    if (src) histDiag[dst] = src; else delete histDiag[dst];
+  } catch (e) { /* ignore */ }
+}
 function getHistCached(symbol, date, vs, kind) {
   var c = loadHistCache()[histCacheKey(symbol, date, vs, kind)];
   if (c && isFinite(Number(c.price)) && Number(c.price) > 0) {

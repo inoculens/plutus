@@ -201,7 +201,7 @@ function refreshAllPricesCore(symbols, vs, kinds) {
         if (c !== null) { out[sym] = c; return; }
         out[sym] = null;
         errors[sym] = res.reached
-          ? 'no live quote from any of ' + liveVenuesFor(sym).length + ' price sources — try a manual override in Settings'
+          ? 'no live quote from any of ' + liveVenuesFor(marketSymbolOn(sym, '')).length + ' price sources — try a manual override in Settings'
           : 'no price source reachable (' + res.asked + ' tried) — try a manual override in Settings';
       });
     }));

@@ -349,8 +349,60 @@ function fetchPlutusDailyCryptoSeries(symbol, start, end) {
   });
 }
 
+// A migrated asset (MATIC / POL, see ASSET_SUCCESSIONS): each side of the
+// migration day is read from its own ticker's market, and the parts are
+// spliced into one series for the account's ticker. Segments load one after
+// the other; progress is reported under the account's ticker.
+function fetchSuccessionHistorySeries(sym, kind, main, segments, onProgress) {
+  var progress = typeof onProgress === 'function' ? function (event) {
+    var copy = {};
+    Object.keys(event || {}).forEach(function (k) { copy[k] = event[k]; });
+    copy.symbol = sym;
+    onProgress(copy);
+  } : onProgress;
+  var parts = [];
+  function next(index) {
+    if (index >= segments.length) return Promise.resolve();
+    var seg = segments[index];
+    return fetchNetWorthHistorySeries(seg.sym, kind, main, seg.start, seg.end, progress).then(function (series) {
+      parts.push({ seg: seg, first: index === 0, last: index === segments.length - 1, series: series || {} });
+      return next(index + 1);
+    });
+  }
+  return next(0).then(function () {
+    var points = [];
+    var errors = [];
+    var currencyCode = '';
+    parts.forEach(function (part) {
+      var series = part.series;
+      currencyCode = currencyCode || series.currency || '';
+      if (series.error && errors.indexOf(series.error) === -1) errors.push(series.error);
+      (series.points || []).forEach(function (point) {
+        // Each ticker owns its side of the cut; the outer edges keep the
+        // providers' margins like any other series.
+        if (!part.first && point.at < part.seg.start) return;
+        if (!part.last && point.at >= part.seg.end) return;
+        points.push({ at: point.at, price: point.price, currency: point.currency || series.currency });
+      });
+    });
+    points.sort(function (a, b) { return a.at - b.at; });
+    return {
+      currency: currencyCode || String(main || '').toUpperCase(),
+      points: points,
+      kind: kind,
+      error: errors.join('; ').slice(0, 800)
+    };
+  });
+}
+
 function fetchNetWorthHistorySeries(symbol, kind, main, start, end, onProgress) {
   var sym = String(symbol || '').toUpperCase();
+  if (histKindFor(kind) === 'crypto') {
+    var segments = marketSymbolSegments(sym, start, end);
+    if (segments.length > 1 || segments[0].sym !== sym) {
+      return fetchSuccessionHistorySeries(sym, kind, main, segments, onProgress);
+    }
+  }
   var currency = String(main || '').toUpperCase();
   var startSec = Math.floor(start / 1000);
   var endSec = Math.ceil(end / 1000);

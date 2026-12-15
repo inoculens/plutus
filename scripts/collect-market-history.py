@@ -33,12 +33,12 @@ MAX_WEIGHT_MULTIPLE = 1.0
 COLLECTOR_VERSION = 7
 BASE_ID_ALIASES = {"BTC": {"XBT"}}
 TRUSTED_EXCHANGES = set(EXCHANGES)
-PAGE_LIMITS = {"okx": 100, "coinbase": 300, "kraken": 720}
+PAGE_LIMITS = {"okx": 100, "coinbase": 300, "coinbaseexchange": 300, "kraken": 720}
 # These venues' OHLCV endpoints only return candles inside
 # [since, since + limit days) (ccxt sets an explicit end bound). A short or
 # empty page therefore does NOT mean the history has ended: it is normal for
 # assets listed after `since`. The pager must step to the next window instead.
-WINDOWED_EXCHANGES = frozenset({"kucoin", "okx", "coinbase"})
+WINDOWED_EXCHANGES = frozenset({"kucoin", "okx", "coinbase", "coinbaseexchange"})
 MAX_OHLCV_PAGES = 100
 # A run where more than this share of assets (that have candidate markets)
 # had EVERY market fetch fail is a partial run: it must fail loudly instead of
@@ -65,6 +65,57 @@ def symbols_from_app() -> list[str]:
     if not match:
         raise RuntimeError("Could not read SYMBOL_MAP from " + str(APP_JS.relative_to(ROOT)))
     return list(dict.fromkeys(re.findall(r"^\s*([A-Z0-9]+)\s*:", match.group(1), re.M)))
+
+
+# Retired tickers (ASSET_SUCCESSIONS in js/prices/symbols.js: MATIC became POL
+# on its migration day) are delisted from most venues, so the usual market
+# lists offer nothing for them. These venue markets still serve their daily
+# candles: symbol -> ((venue, ccxt client, market symbol, market id), ...).
+# The venue is the trusted exchange the market belongs to, the provenance the
+# archive records: Coinbase's two APIs count as ONE venue. A market missing
+# from its client's list is added under its exchange-native id. Checked on
+# 2026-12-15: Coinbase Exchange MATIC-USD (from 2021-03-11) and Bitfinex
+# tMATIC:USD (from 2021-09-22) agree within 0.5% on common days.
+RETIRED_MARKETS = {
+    "MATIC": (
+        ("coinbase", "coinbaseexchange", "MATIC/USD", "MATIC-USD"),
+        ("bitfinex", "bitfinex", "MATIC/USD", "tMATIC:USD"),
+    ),
+}
+SUCCESSION_ENTRY = re.compile(
+    r"\{\s*from:\s*'([A-Z0-9]+)',\s*to:\s*'([A-Z0-9]+)',\s*day:\s*'(\d{4}-\d{2}-\d{2})'\s*\}")
+
+
+def successions_from_app() -> dict[str, dict[str, str]]:
+    """Retired ticker -> {"to": successor, "day": first day of the successor}.
+
+    A retired ticker's archive holds only the days before `day`: from that day
+    on the app prices the asset from its successor's market."""
+    source = APP_JS.read_text(encoding="utf-8")
+    match = re.search(r"var\s+ASSET_SUCCESSIONS\s*=\s*\[([\s\S]*?)\n\];", source)
+    if not match:
+        return {}
+    return {old: {"to": new, "day": day} for old, new, day in SUCCESSION_ENTRY.findall(match.group(1))}
+
+
+def retired_market(client, market_symbol: str, market_id: str, symbol: str) -> str | None:
+    """The client's market for a retired ticker, added to its list when the
+    venue no longer lists it (its candles stay served by the native id)."""
+    market = client.markets.get(market_symbol)
+    if market is None:
+        quote = market_symbol.split("/")[1]
+        template = next((m for m in client.markets.values() if m.get("spot") and m.get("quote") == quote), None)
+        if template is None:
+            return None
+        market = dict(template)
+        market.update(id=market_id, symbol=market_symbol, base=symbol, baseId=symbol, active=False)
+        client.markets[market_symbol] = market
+        by_id = getattr(client, "markets_by_id", None)
+        if isinstance(by_id, dict):
+            by_id.setdefault(market_id, []).append(market)
+    if not market.get("spot") or market.get("id") != market_id or not market_matches_symbol(market, symbol):
+        return None
+    return market_symbol
 
 
 def median(values: list[float]) -> float | None:
@@ -360,6 +411,7 @@ def load_previous() -> tuple[dict, dict, int]:
 
 def main() -> int:
     symbols = symbols_from_app()
+    successions = {sym: entry for sym, entry in successions_from_app().items() if sym in symbols}
     old_assets, old_coverage, previous_version = load_previous()
     rebuild_archive = previous_version < COLLECTOR_VERSION
     # Recency of each asset's stored history, kept even when a rebuild discards
@@ -390,7 +442,7 @@ def main() -> int:
     if not clients:
         raise RuntimeError("No public exchange market lists could be loaded")
 
-    market_index: dict[str, list[tuple[int, str, object]]] = defaultdict(list)
+    market_index: dict[str, list[tuple[int, str, object, str]]] = defaultdict(list)
     quote_rank = {quote: i for i, quote in enumerate(QUOTES)}
     exchange_rank = {name: i for i, name in enumerate(EXCHANGES)}
     for exchange_id, client in clients.items():
@@ -409,8 +461,31 @@ def main() -> int:
             if str(base).upper() not in symbols or not market_matches_symbol(market, str(base).upper()):
                 continue
             market_index[str(base).upper()].append(
-                (quote_rank[quote] * 10 + exchange_rank[exchange_id], market["symbol"], client)
+                (quote_rank[quote] * 10 + exchange_rank[exchange_id], market["symbol"], client, exchange_id)
             )
+    # Retired tickers: the venue markets that still serve their history.
+    extra_clients = {}
+    for symbol in successions:
+        for venue, client_id, market_symbol, market_id in RETIRED_MARKETS.get(symbol, ()):
+            if venue not in TRUSTED_EXCHANGES or venue not in exchange_rank:
+                continue
+            client = clients.get(client_id) or extra_clients.get(client_id)
+            if client is None:
+                try:
+                    client = getattr(ccxt, client_id)({"enableRateLimit": True, "timeout": 20000})
+                    client.load_markets()
+                    extra_clients[client_id] = client
+                    log.info("%s markets loaded (retired tickers)", client_id)
+                except Exception as exc:
+                    log.warning("%s unavailable: %s", client_id, exc)
+                    continue
+            market = retired_market(client, market_symbol, market_id, symbol)
+            if market is None:
+                log.warning("%s: %s %s is not a %s market", symbol, client_id, market_symbol, symbol)
+                continue
+            quote = market_symbol.split("/")[1]
+            market_index[symbol].append(
+                (quote_rank.get(quote, len(QUOTES)) * 10 + exchange_rank[venue], market, client, venue))
 
     archive = {
         "schema": 1, "collectorVersion": COLLECTOR_VERSION, "currency": "USD",
@@ -428,6 +503,18 @@ def main() -> int:
             old_rows = old_assets.get(symbol, {}).get("points", [])
             old_by_day = {int(row[0]) // DAY_MS: row for row in old_rows
                           if isinstance(row, list) and len(row) >= 2}
+            # A retired ticker's history ends the day before its successor's
+            # first day; once stored whole, it never changes again.
+            cut_day = None
+            if symbol in successions:
+                cut_day = int(datetime.strptime(successions[symbol]["day"], "%Y-%m-%d").replace(
+                    tzinfo=timezone.utc).timestamp()) * 1000 // DAY_MS
+                if old_by_day and not rebuild_archive and max(old_by_day) == cut_day - 1 and \
+                        count_missing_days([old_by_day[d] for d in sorted(old_by_day)]) == 0:
+                    archive["assets"][symbol] = {"points": [old_by_day[d] for d in sorted(old_by_day)]}
+                    archive["coverage"][symbol] = old_coverage.get(symbol, {})
+                    log.info("%s: retired on %s; stored history is complete", symbol, successions[symbol]["day"])
+                    continue
             if old_by_day and not rebuild_archive:
                 last_day = max(old_by_day)
                 start_date = max(initial_start, datetime.fromtimestamp(last_day * DAY_MS / 1000, timezone.utc).date() - timedelta(days=3))
@@ -437,11 +524,11 @@ def main() -> int:
 
             candidates = sorted(market_index.get(symbol, []), key=lambda item: item[0])
             chosen, used = [], set()
-            for _, market, client in candidates:
-                if client.id in used:
+            for _, market, client, venue in candidates:
+                if venue in used:
                     continue
-                chosen.append((client.id, market, client))
-                used.add(client.id)
+                chosen.append((venue, market, client))
+                used.add(venue)
                 if len(chosen) >= MAX_MARKETS_PER_ASSET:
                     break
             if not chosen:
@@ -459,6 +546,8 @@ def main() -> int:
             for exchange_id, market, client in chosen:
                 try:
                     rows = candle_rows(client, market, since_ms)
+                    if cut_day is not None:
+                        rows = [row for row in rows if int(row[0]) // DAY_MS < cut_day]
                     responded.add(exchange_id)
                     if rows:
                         valid_venues.add(exchange_id)
@@ -469,9 +558,10 @@ def main() -> int:
                 except Exception as exc:
                     market_failures += 1
                     log.warning("%s %s %s: %s", symbol, exchange_id, market, exc)
-            expected_live = symbol in recent_assets or any(
+            # A retired ticker is never expected to be trading.
+            expected_live = cut_day is None and (symbol in recent_assets or any(
                 (getattr(client, "markets", {}).get(market) or {}).get("active") is True
-                for _, market, client in chosen)
+                for _, market, client in chosen))
             outcome = classify_asset_fetch(len(chosen), market_failures, usable_rows, expected_live)
             if outcome == "failed":
                 failed_symbols += 1
@@ -532,7 +622,7 @@ def main() -> int:
             else:
                 log.warning("%s: no independently corroborated prices; no data published", symbol)
     finally:
-        for client in clients.values():
+        for client in list(clients.values()) + list(extra_clients.values()):
             try:
                 client.close()
             except Exception:

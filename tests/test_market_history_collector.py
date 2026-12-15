@@ -184,8 +184,10 @@ class MarketHistoryCollectorTests(unittest.TestCase):
             archive = {'schema': 1, 'currency': 'USD', 'assets': {'BTC': {'points': [[1604361599999, 100.0, 2, ['kraken', blocked]]]}}}
             with self.assertRaises(ValueError):
                 COLLECTOR.validate_archive(archive, datetime(2026, 1, 1, tzinfo=timezone.utc))
-        # Every venue with a paging rule must still be a collected venue.
-        self.assertTrue(COLLECTOR.WINDOWED_EXCHANGES.issubset(COLLECTOR.EXCHANGES))
+        # Every venue with a paging rule must still be a collected venue (or
+        # the client of a retired ticker's market).
+        retired_clients = {client for markets in COLLECTOR.RETIRED_MARKETS.values() for _, client, _, _ in markets}
+        self.assertTrue(COLLECTOR.WINDOWED_EXCHANGES.issubset(set(COLLECTOR.EXCHANGES) | retired_clients))
 
     def test_collector_version_forces_rebuild_of_gapped_archives(self):
         # v6 archives contain permanent 1000-day holes for late-listed assets.
@@ -197,6 +199,126 @@ class MarketHistoryCollectorTests(unittest.TestCase):
         self.assertIn("ADA", symbols)
         self.assertIn("XMR", symbols)
         self.assertEqual(len(symbols), len(set(symbols)))
+
+
+    def test_successions_are_read_from_the_application(self):
+        self.assertEqual(COLLECTOR.successions_from_app(), {"MATIC": {"to": "POL", "day": "2024-09-04"}})
+
+    def test_retired_markets_are_trusted_and_independent(self):
+        successions = COLLECTOR.successions_from_app()
+        for symbol, markets in COLLECTOR.RETIRED_MARKETS.items():
+            self.assertIn(symbol, successions)
+            self.assertIn(symbol, COLLECTOR.symbols_from_app())
+            venues = [venue for venue, _, _, _ in markets]
+            self.assertTrue(set(venues).issubset(COLLECTOR.TRUSTED_EXCHANGES))
+            self.assertGreaterEqual(len(set(venues)), COLLECTOR.MIN_INDEPENDENT_EXCHANGES)
+
+
+class RetiredTickerRunTests(unittest.TestCase):
+    """A retired ticker (MATIC -> POL) is archived from the venue markets that
+    still serve it, only for the days before its successor's first day."""
+
+    CUT_AGO = 5
+
+    def setUp(self):
+        import json
+        import tempfile
+        from datetime import timedelta
+        from types import SimpleNamespace
+        self.json = json
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.output = root / "market-history" / "daily.json"
+        today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        self.cut_day = int(today.timestamp() * 1000) // COLLECTOR.DAY_MS - self.CUT_AGO
+        cut = (today - timedelta(days=self.CUT_AGO)).strftime("%Y-%m-%d")
+        app = root / "app.js"
+        app.write_text("var SYMBOL_MAP = {\n  BTC: 'x',\n  MATIC: 'x',\n  POL: 'x'\n};\n"
+                       "var ASSET_SUCCESSIONS = [\n  { from: 'MATIC', to: 'POL', day: '" + cut + "' }\n];\n",
+                       encoding="utf-8")
+        self.calls = []
+        outer = self
+
+        def make(exchange_id, listed):
+            class Fake:
+                id = exchange_id
+                options = {}
+
+                def __init__(self, *_args, **_kwargs):
+                    self.markets = {
+                        f"{sym}/USD": {"spot": True, "base": sym, "baseId": sym, "quote": "USD", "symbol": f"{sym}/USD",
+                                       "id": f"{sym}-USD", "active": sym != "MATIC"}
+                        for sym in listed
+                    }
+                    self.markets_by_id = {m["id"]: [m] for m in self.markets.values()}
+
+                def load_markets(self):
+                    return self.markets
+
+                def fetch_ohlcv(self, market, timeframe="1d", since=0, limit=1000):
+                    outer.calls.append((self.id, self.markets[market]["id"]))
+                    end = int(datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
+                    rows, stamp = [], since - (since % COLLECTOR.DAY_MS)
+                    while stamp < end and len(rows) < limit:  # the retired markets still trade past the cut
+                        rows.append([stamp, 1.0, 1.0, 1.0, 1.0, 1000.0])
+                        stamp += COLLECTOR.DAY_MS
+                    return rows
+
+                def close(self):
+                    pass
+            return Fake
+
+        self.retired = {"MATIC": (("kraken", "coinbaseexchange", "MATIC/USD", "MATIC-USD"),
+                                  ("bitfinex", "bitfinex", "MATIC/USD", "tMATIC:USD"))}
+        self.patches = [
+            patch.object(COLLECTOR, "OUTPUT", self.output),
+            patch.object(COLLECTOR, "APP_JS", app),
+            patch.object(COLLECTOR, "EXCHANGES", ("kraken", "bitfinex")),
+            patch.object(COLLECTOR, "TRUSTED_EXCHANGES", {"kraken", "bitfinex"}),
+            patch.object(COLLECTOR, "INITIAL_DAYS", 12),
+            patch.object(COLLECTOR, "ccxt", SimpleNamespace(
+                kraken=make("kraken", ["BTC", "POL"]), bitfinex=make("bitfinex", ["BTC", "POL"]),
+                coinbaseexchange=make("coinbaseexchange", ["MATIC", "POL"]))),
+        ]
+        for item in self.patches:
+            item.start()
+
+    def tearDown(self):
+        for item in self.patches:
+            item.stop()
+        self.tmp.cleanup()
+
+    def run_with(self, retired):
+        with patch.object(COLLECTOR, "RETIRED_MARKETS", retired):
+            self.assertEqual(COLLECTOR.main(), 0)
+        return self.json.loads(self.output.read_text(encoding="utf-8"))
+
+    def test_retired_ticker_is_archived_up_to_the_day_before_its_successor(self):
+        archive = self.run_with(self.retired)
+        points = archive["assets"]["MATIC"]["points"]
+        days = [row[0] // COLLECTOR.DAY_MS for row in points]
+        self.assertEqual(days[-1], self.cut_day - 1, "nothing from the successor's first day on")
+        self.assertEqual(days, list(range(days[0], days[-1] + 1)))
+        self.assertTrue(all(sorted(row[3]) == ["bitfinex", "kraken"] for row in points))
+        self.assertEqual(archive["coverage"]["MATIC"]["missingDays"], 0)
+        self.assertIn(("bitfinex", "tMATIC:USD"), self.calls, "an unlisted market is asked by its native id")
+        self.assertIn(("coinbaseexchange", "MATIC-USD"), self.calls)
+        self.assertIn("POL", archive["assets"])
+        # Stored whole, the retired history is kept as is: no more requests.
+        self.calls.clear()
+        again = self.run_with(self.retired)
+        self.assertEqual(again["assets"]["MATIC"], archive["assets"]["MATIC"])
+        self.assertFalse([call for call in self.calls if "MATIC" in call[1]])
+
+    def test_two_markets_of_one_venue_never_corroborate_each_other(self):
+        one_venue = {"MATIC": (("bitfinex", "coinbaseexchange", "MATIC/USD", "MATIC-USD"),
+                               ("bitfinex", "bitfinex", "MATIC/USD", "tMATIC:USD"))}
+        with patch.object(COLLECTOR, "RETIRED_MARKETS", one_venue):
+            # 1 of 3 assets uncorroborated trips the run-health gate here.
+            with self.assertRaises(RuntimeError):
+                COLLECTOR.main()
+        self.assertEqual(len([call for call in self.calls if "MATIC" in call[1]]), 1, "one venue, one market")
+        self.assertFalse(self.output.exists())
 
 
 class CollectorRunHealthTests(unittest.TestCase):

@@ -119,7 +119,9 @@ var SYMBOL_MAP = {
 // (UTC) are the old ticker's, from `day` on the new one's (the first day POL
 // traded as the network token). Either ticker reads the same spliced price
 // history, and both price live as the new ticker: the old one's markets are
-// delisted and its CoinGecko quote stopped updating.
+// delisted and its CoinGecko quote stopped updating. The market-history
+// collector reads this list too: it archives the old ticker's days before
+// `day` from the venues that still serve them (RETIRED_MARKETS there).
 var ASSET_SUCCESSIONS = [
   { from: 'MATIC', to: 'POL', day: '2024-09-04' }
 ];

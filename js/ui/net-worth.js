@@ -376,7 +376,9 @@ function fetchSuccessionHistorySeries(sym, kind, main, segments, onProgress) {
     parts.forEach(function (part) {
       var series = part.series;
       currencyCode = currencyCode || series.currency || '';
-      if (series.error && errors.indexOf(series.error) === -1) errors.push(series.error);
+      // A side read under the other ticker says so: "MATIC: ..." in a POL row.
+      var error = series.error ? (part.seg.sym !== sym ? part.seg.sym + ': ' : '') + series.error : '';
+      if (error && errors.indexOf(error) === -1) errors.push(error);
       (series.points || []).forEach(function (point) {
         // Each ticker owns its side of the cut; the outer edges keep the
         // providers' margins like any other series.

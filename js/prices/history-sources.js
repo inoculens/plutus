@@ -232,9 +232,10 @@ function fetchStooqCryptoHistory(sym, dateStr, vs) {
 // Coinbase Exchange public candles, daily granularity (no key, CORS-enabled).
 // Tried right after the public archive: majors USD books, converted at
 // the official (ECB-first) fixing of that day. MATIC-USD is delisted but
-// still serves its candles: the only deep source for Polygon's days before
-// the POL migration (the archive starts at POL, CoinGecko's free history
-// stops at 365 days); POL-USD carries on from the migration day.
+// still serves its candles: the single-venue fallback for Polygon's days
+// before the POL migration when the archive (which holds MATIC up to the day
+// before, corroborated by Coinbase and Bitfinex) is out of reach or a day is
+// not in it; POL-USD carries on from the migration day.
 var COINBASE_SYMBOLS = ['BTC', 'ETH', 'SOL', 'XRP', 'ADA', 'DOGE', 'AVAX', 'LINK', 'DOT', 'LTC', 'BCH', 'MATIC', 'POL'];
 function fetchCoinbaseHistory(sym, dateStr, vs) {
   var s = String(sym || '').trim().toUpperCase();

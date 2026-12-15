@@ -142,6 +142,45 @@ async function main() {
   assert.equal(prices.POL, 0.0614);
   assert.equal(await createApp(feed([])).fetchLivePrice('MATIC', 'USD', 'crypto'), 0.0614);
 
+  // The archive holds MATIC up to the day before the migration (corroborated
+  // by the venues that still serve it): with Coinbase out of reach, both
+  // sides of a POL chart and a pre-migration day still price from it, with
+  // no gap at the migration day.
+  const maticArchive = [];
+  for (let t = at('2024-01-01'); t < at('2024-09-04'); t += DAY) maticArchive.push([t + DAY - 1, 0.5, 2, ['bitfinex', 'coinbase']]);
+  function archivedFeed(log) {
+    const base = feed(log);
+    return url => {
+      url = String(url);
+      if (url.includes('/market-history/assets/index.json')) {
+        log.push(url);
+        return json({ schema: 1, kind: 'index', assets: {
+          MATIC: { days: maticArchive.length, first: '2024-01-01', last: '2024-09-03' },
+          POL: { days: polArchive.length, first: '2024-09-04', last: '2024-12-31' }
+        } });
+      }
+      if (url.includes('/market-history/assets/MATIC.json')) { log.push(url); return json({ points: maticArchive }); }
+      if (url.includes('api.exchange.coinbase.com')) { log.push(url); return Promise.reject(new TypeError('Failed to fetch')); }
+      return base(url);
+    };
+  }
+  log = [];
+  const archived = createApp(archivedFeed(log));
+  assert.equal(await archived.fetchHistoricalPrice('POL', '2024-03-01', 'USD', 'crypto'), 0.5,
+    'a pre-migration POL day reads the archived MATIC close');
+  const spliced = await archived.fetchNetWorthHistorySeries('POL', 'crypto', 'USD', at('2024-08-01'), at('2024-10-01'));
+  assert.equal(spliced.error, '', 'no provider error when the archive covers both sides');
+  const days = spliced.points.map(p => Math.floor(p.at / DAY));
+  for (let d = days[0]; d <= days[days.length - 1]; d++) assert.ok(days.includes(d), 'a point on day ' + new Date(d * DAY).toISOString().slice(0, 10));
+  spliced.points.forEach(p => assert.equal(p.price, p.at < at('2024-09-04') ? 0.5 : 0.4));
+  assert.ok(!log.some(u => u.includes('api.exchange.coinbase.com')), 'the archive answered: Coinbase was not needed');
+
+  // A side read under the other ticker names it in the error.
+  const blocked = createApp(url => String(url).includes('/market-history/') || String(url).includes('coinbase.com') || String(url).includes('coingecko.com')
+    ? Promise.reject(new TypeError('Failed to fetch')) : feed([])(url));
+  const failed = await blocked.fetchNetWorthHistorySeries('POL', 'crypto', 'USD', at('2024-08-01'), at('2024-10-01'));
+  assert.match(failed.error, /(^|; )MATIC: /, 'the MATIC side is named: ' + failed.error);
+
   console.log('asset-succession tests passed');
 }
 

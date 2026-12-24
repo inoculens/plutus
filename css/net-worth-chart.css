@@ -319,6 +319,11 @@
   .history-periods { gap: 0.12rem; justify-content: space-between; }
   .history-periods button { min-height: 2.15rem; padding: 0.3rem 0.38rem; font-size: 0.68rem; }
 }
+/* Narrow phones: the nine intervals share the full width instead of scrolling. */
+@media (max-width: 374px) {
+  .history-periods { width: 100%; gap: 0.05rem; }
+  .history-periods button { flex: 1 0 auto; padding-inline: 0.2rem; }
+}
 
 
 /* Multi-source transfer editor */

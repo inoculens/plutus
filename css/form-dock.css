@@ -39,6 +39,7 @@
 #trade-form .t-dock button.primary,
 #account-dialog-body .t-dock button.primary,
 #ledger-dialog-body .t-dock button.primary,
+#record-move-dialog-body .t-dock button.primary,
 #group-dialog-body .t-dock button.primary {
   position: relative;
   z-index: 2;

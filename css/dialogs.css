@@ -125,14 +125,14 @@ input[type="datetime-local"]::-webkit-date-and-time-value { margin: 0; text-alig
 }
 input[type="datetime-local"]::-webkit-datetime-edit,
 input[type="datetime-local"]::-webkit-datetime-edit-fields-wrapper { padding: 0; line-height: inherit; }
-#trade-form, #account-dialog-body, #ledger-dialog-body, #group-dialog-body, #settings-dialog-body { display: grid; gap: 0.15rem; padding-bottom: 0.5rem; }
+#trade-form, #account-dialog-body, #ledger-dialog-body, #group-dialog-body, #record-move-dialog-body, #settings-dialog-body { display: grid; gap: 0.15rem; padding-bottom: 0.5rem; }
 /* Settings body is a flex item of the fixed-height dialog AND a grid parent
    of .set-layout: without min-height:0 + a shrinkable row, tall tabs (Sync)
    force the layout past the dialog box and the panel scrollbar never appears. */
 #settings-dialog-body { min-height: 0; grid-template-rows: minmax(0, 1fr); }
 #settings-dialog-body > .set-layout { min-height: 0; }
 #trade-form label:first-child { margin-top: 0.25rem; }
-#trade-form button.primary, #account-dialog-body button.primary, #ledger-dialog-body button.primary, #group-dialog-body button.primary { width: 100%; margin-top: 1.4rem; margin-bottom: 0.5rem; min-height: 3.1rem; font-size: 1rem; }
+#trade-form button.primary, #account-dialog-body button.primary, #ledger-dialog-body button.primary, #group-dialog-body button.primary, #record-move-dialog-body button.primary { width: 100%; margin-top: 1.4rem; margin-bottom: 0.5rem; min-height: 3.1rem; font-size: 1rem; }
 .fld-locked { margin-top: 1rem; padding: 0.7rem 0.85rem; background: var(--accent-soft); border: 1px dashed var(--accent-line); border-radius: var(--radius); font-size: 0.9rem; color: var(--muted); }
 .fld-label { color: var(--muted); }
 /* Multi-recipient transfer rows: one tx, N outputs. Fixed box, fluid rows —

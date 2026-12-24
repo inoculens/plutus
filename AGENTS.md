@@ -216,6 +216,10 @@ there makes Netlify redeploy automatically (see Repositories and branches).
   (filtered) account, never just the page.
 - Accounts carry optional `color` (validated hex, avatar + border tint);
   bulk Change color offers presets, custom picker/hex, and reset.
+- Selected records move to another account (Action → Move to account…) only
+  through `planRecordMove` (`js/data/record-move.js`): same ticker and kind,
+  the whole selection judged as one change, all or nothing. A new guard on
+  saving a record belongs there too.
 - Layout is fixed, content is fluid: boxes never resize with values —
   truncate, fit, or reserve space instead (hero panel is the reference).
 - `main` must never create a stacking context (`position: relative` only,

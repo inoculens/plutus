@@ -276,7 +276,7 @@ function lightningCheck(st, accountIds, newRecords) {
 }
 
 // The trades as they were before the running operation (set by lnAtomic and
-// lightningDraftError), for the pre-existing-shortfall rule above.
+// lightningChangeError), for the pre-existing-shortfall rule above.
 var lnBaselineTrades = null;
 
 function lnValidDate(d) {
@@ -1187,11 +1187,7 @@ function lightningDeleteNodeRecord(st, groupId) { return lnAtomic(st, function (
 // transfer into or out of one): the Lightning guardrails for it. Null when
 // it touches no Lightning wallet or passes; otherwise the error text.
 function lightningDraftError(st, trade, editingId) {
-  if (!trade || ledgerSym(trade) !== 'BTC') return null;
-  var ids = [trade.accountId];
-  if (trade.type === 'transfer') ids = ids.concat(transferSourceIds(trade), transferDestIds(trade));
-  var touchesLn = ids.some(function (id) { return isLightningAccount(accountById(st, id)); });
-  if (!touchesLn) return null;
+  if (!trade) return null;
   var trades = [];
   var placed = false;
   (st.trades || []).forEach(function (t) {
@@ -1199,9 +1195,26 @@ function lightningDraftError(st, trade, editingId) {
     trades.push(t);
   });
   if (!placed) trades.push(trade);
+  return lightningChangeError(st, trades, [trade], []);
+}
+
+// The same guardrails for any change of the regular records: `trades` is the
+// whole new list, `changed` the records written, `extraIds` accounts that
+// lost records without being named by them any more.
+function lightningChangeError(st, trades, changed, extraIds) {
+  var ids = (extraIds || []).slice();
+  var btc = (changed || []).filter(function (t) { return t && ledgerSym(t) === 'BTC'; });
+  if (!btc.length) return null;
+  btc.forEach(function (t) {
+    ids.push(t.accountId);
+    if (t.type === 'transfer') ids = ids.concat(transferSourceIds(t), transferDestIds(t));
+  });
+  var seen = dict();
+  ids = ids.filter(function (id) { if (!id || seen[id]) return false; seen[id] = true; return true; });
+  if (!ids.some(function (id) { return isLightningAccount(accountById(st, id)); })) return null;
   var copy = { accounts: st.accounts, trades: trades, settings: st.settings };
   lnBaselineTrades = st.trades || [];
-  try { return lightningCheck(copy, ids.filter(Boolean), [trade]); } finally { lnBaselineTrades = null; }
+  try { return lightningCheck(copy, ids, btc); } finally { lnBaselineTrades = null; }
 }
 
 // Deleting accounts would also delete records of a Lightning channel whose

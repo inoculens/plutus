@@ -1,6 +1,6 @@
 'use strict';
 // Bulk selection of accounts and records (survives page flips) and the bulk
-// action menus (color, group, delete).
+// action menus (color, group, move, delete).
 
 var selectionMode = false;
 var selectedAccounts = {}; // id -> true; survives page flips and re-renders (in-memory working set)
@@ -372,6 +372,20 @@ function buildTradeAction(accId, selectBtn) {
     openDialog('color-dialog');
   });
   panel.appendChild(col);
+  // Offered only when another account holds the same asset.
+  if (recordMoveTargets(peekState(), accId).length) {
+    var mv = document.createElement('button');
+    mv.type = 'button';
+    mv.className = 'action-opt';
+    mv.textContent = 'Move to account…';
+    mv.setAttribute('data-trade-move', '1');
+    mv.setAttribute('aria-label', 'Move selected records to another account');
+    mv.addEventListener('click', function () {
+      closeTradeAction();
+      openRecordMoveDialog(accId, Object.keys(selectedTrades));
+    });
+    panel.appendChild(mv);
+  }
   // Rearranging is not a bulk action: the grip on every record card is live
   // at all times (like the account cards), so no selection mode is needed.
   wrap.appendChild(panel);

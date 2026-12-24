@@ -188,18 +188,18 @@
   }
   dialog[open] { display: flex; flex-direction: column; }
   .dialog-head [data-close] { min-height: 2.75rem; min-width: 2.75rem; }
-  #trade-dialog[open], #account-dialog[open], #ledger-dialog[open], #group-dialog[open], #settings-dialog[open],
+  #trade-dialog[open], #account-dialog[open], #ledger-dialog[open], #group-dialog[open], #record-move-dialog[open], #settings-dialog[open],
   #confirm-dialog[open], #note-dialog[open], #error-dialog[open], #color-dialog[open], #txdup-dialog[open] {
     width: 100vw; max-width: 100vw;
     margin: auto 0 0 0;
     border-radius: 20px 20px 0 0;
   }
-  #trade-dialog-body, #account-dialog-body, #ledger-dialog-body, #group-dialog-body { overflow-y: visible; min-height: 0; }
+  #trade-dialog-body, #account-dialog-body, #ledger-dialog-body, #group-dialog-body, #record-move-dialog-body { overflow-y: visible; min-height: 0; }
   #settings-dialog { height: auto; min-height: 0; }
   #error-dialog[open] { width: 100vw; height: auto; min-height: 0; }
 
   /* — Forms: 48px targets, 16px type (no iOS zoom), sticky primary action — */
-  #trade-form, #account-dialog-body, #ledger-dialog-body, #group-dialog-body, #settings-dialog-body { gap: 0.2rem; }
+  #trade-form, #account-dialog-body, #ledger-dialog-body, #group-dialog-body, #record-move-dialog-body, #settings-dialog-body { gap: 0.2rem; }
   label { margin-top: 1.1rem; font-size: 0.78rem; }
   input, select, textarea { min-height: 3rem; padding: 0.65rem 0.8rem; font-size: 16px; }
   /* Textarea keeps its scrollbar inset (dialogs.css) out of the padding. */
@@ -207,7 +207,7 @@
   select, input[type="datetime-local"] { padding-right: 2.4rem; }
   /* Firefox: no chevron (dialogs.css), so no room reserved for one. */
   @supports (-moz-appearance: none) { input[type="datetime-local"] { padding-right: 0.8rem; } }
-  #trade-form button.primary, #account-dialog-body button.primary, #ledger-dialog-body button.primary, #group-dialog-body button.primary {
+  #trade-form button.primary, #account-dialog-body button.primary, #ledger-dialog-body button.primary, #group-dialog-body button.primary, #record-move-dialog-body button.primary {
     position: sticky; bottom: 0;
     min-height: 3.25rem; font-size: 1.02rem; z-index: 1;
   }
@@ -218,6 +218,7 @@
   #trade-form .t-dock button.primary,
   #account-dialog-body .t-dock button.primary,
   #ledger-dialog-body .t-dock button.primary,
+  #record-move-dialog-body .t-dock button.primary,
   #group-dialog-body .t-dock button.primary { font-size: 1.02rem; }
   details.adv summary, details.opt summary { min-height: 2.75rem; line-height: 2.75rem; font-size: 0.92rem; }
   /* — Ledger rows go two-line: name (+ arrow) on top, amount + actions below. — */

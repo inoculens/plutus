@@ -119,7 +119,8 @@ function tradeFormError(msg) {
 // One calm line for a timeline conflict. A draft that is itself short keeps
 // the familiar oversell wording; a record that would no longer be fundable
 // names its type/date/account so the cause is obvious without a ticker dump.
-function heldConflictMessage(conflict, draftList, state) {
+// `verb` names the refused action ("save" by default).
+function heldConflictMessage(conflict, draftList, state, verb) {
   if (!conflict) return '';
   var drafts = Array.isArray(draftList) ? draftList : [draftList];
   if (drafts.indexOf(conflict.trade) !== -1) {
@@ -153,7 +154,7 @@ function heldConflictMessage(conflict, draftList, state) {
     if (acc && acc.name) accName = String(acc.name);
   } catch (e) { accName = ''; }
   var sym = conflict.symbol || '';
-  return 'Cannot save: the ' + label + ' on ' + when +
+  return 'Cannot ' + (verb || 'save') + ': the ' + label + ' on ' + when +
     (accName ? ' in ' + accName : '') +
     ' needs ' + fmtQty(conflict.needed, sym) + ' ' + sym +
     ', but only ' + fmtQty(conflict.available, sym) + ' would be available.';

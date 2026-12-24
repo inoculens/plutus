@@ -171,21 +171,29 @@ function heldTimelineConflict(allTrades, draftOrDrafts, editingTradeId) {
   } else {
     for (i = 1; i < drafts.length; i++) if (drafts[i]) list.push(drafts[i]);
   }
+  var prevOf = new Map();
+  if (oldTrade) prevOf.set(drafts[0], oldTrade);
+  var hit = timelineNewShortfall(original, list, prevOf);
+  if (hit) hit.isDraft = drafts.indexOf(hit.trade) !== -1;
+  return hit;
+}
+
+// First outflow of `next` that is short by more than it was in `original`,
+// or null. prevOf (Map) names the original record a changed one replaces; a
+// record missing from it is compared with itself.
+function timelineNewShortfall(original, next, prevOf) {
   var baseMap = new Map();
   timelineOutflowShortfalls(original).forEach(function (e) {
     var m = baseMap.get(e.trade);
     if (!m) { m = new Map(); baseMap.set(e.trade, m); }
     m.set(e.key, e.shortfall);
   });
-  var next = timelineOutflowShortfalls(list);
-  for (i = 0; i < next.length; i++) {
-    var e = next[i];
-    var prevMap = (oldTrade && e.trade === drafts[0]) ? baseMap.get(oldTrade) : baseMap.get(e.trade);
+  var shorts = timelineOutflowShortfalls(next);
+  for (var i = 0; i < shorts.length; i++) {
+    var e = shorts[i];
+    var prevMap = baseMap.get(prevOf.get(e.trade) || e.trade);
     var prevShort = prevMap ? (prevMap.get(e.key) || 0) : 0;
-    if (e.shortfall > prevShort + ledgerQtyEpsilon(e.symbol)) {
-      e.isDraft = drafts.indexOf(e.trade) !== -1;
-      return e;
-    }
+    if (e.shortfall > prevShort + ledgerQtyEpsilon(e.symbol)) return e;
   }
   return null;
 }

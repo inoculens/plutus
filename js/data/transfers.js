@@ -351,6 +351,30 @@ function transferRowArrival(o, symbol) {
   return (isFinite(q) && q > 0) ? q : 0;
 }
 
+// What a recipient row received, for display and export: the stored digits,
+// not the float the engines compute with (a float drops the last digits of
+// an 18-decimal amount). `o` is a row of transferOutputsOf(t), or null for a
+// same-account move. Older records without `outputs` received sent - fee.
+function transferArrivalExact(t, o) {
+  var symU = String(t.symbol || '').toUpperCase();
+  if (o && Array.isArray(t.outputs) && t.outputs.length) {
+    var internal = isTransferOutputInternal(o);
+    var arr = internal ? transferRowArrival(o, symU) : Number(o.qty);
+    if (!(arr > 0)) return arr;
+    var toU = String(o.toSymbol === undefined || o.toSymbol === null ? '' : o.toSymbol).trim().toUpperCase();
+    return (internal && toU !== '' && toU !== symU) ? o.toQty : o.qty;
+  }
+  if (o && o.toSymbol) return transferRowArrival(o, symU);
+  var nf = (t.networkFee === undefined || t.networkFee === null || String(t.networkFee).trim() === '') ? 0 : t.networkFee;
+  var dec = qtyDecimals(symU);
+  var sentSc = exactScaledOf(t.qty, dec);
+  var feeSc = exactScaledOf(nf, dec);
+  if (sentSc === null || feeSc === null || feeSc < 0n || qtyOffGrid(t.qty, symU) || qtyOffGrid(nf, symU)) {
+    return o ? transferRowArrival(o, symU) : Number(t.qty) - (Number(nf) > 0 ? Number(nf) : 0);
+  }
+  return sentSc > feeSc ? exactNumOrStr(sentSc - feeSc, dec) : 0;
+}
+
 // Explicit same-account remainder of a multi-output transfer, in source
 // units. Stored only when outputs exist; legacy self-moves derive it below.
 function transferSelfQtyOf(t) {

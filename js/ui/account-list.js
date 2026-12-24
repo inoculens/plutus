@@ -67,6 +67,7 @@ function accountCardEl(st, acc, rows, dtrades, main, withSelect, scopeIds, share
     var holdEl = document.createElement('span');
     holdEl.className = 'acct-hold';
     holdEl.textContent = holdText;
+    holdEl.title = holdText; // long amounts end in an ellipsis on narrow screens
     subEl.appendChild(holdEl);
   }
   mid.appendChild(subEl);
@@ -348,6 +349,7 @@ function renderAccounts(st) {
   // cards and grand totals agree by construction.
   var pf = null;
   try { pf = computePortfolio(dtrades, livePrices, method); } catch (e) { pf = null; }
+  if (pf) noteExactHeld(pf.byAccount, dtrades);
   function engineRowsFor(accId) {
     if (cashIds[accId]) return []; // cash ledgers skip the engine
     if (pf && pf.byAccount) {

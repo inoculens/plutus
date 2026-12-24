@@ -432,6 +432,24 @@ function exactQtyHeldStringFrom(w, accountId, symbol) {
   } catch (e) { return null; }
 }
 
+// Gives every open row of a joint run (computePortfolio().byAccount) its
+// exact balance as `qtyExact`, for display: the engines hold quantities as
+// floats, which drop digits past the ~16th (the last wei of an ETH balance).
+// `qtyHeld` and all money math stay as they are. One walk, linear.
+function noteExactHeld(byAccount, trades) {
+  if (!byAccount) return;
+  try {
+    var w = exactQtyHeldMap(trades);
+    Object.keys(byAccount).forEach(function (accId) {
+      byAccount[accId].forEach(function (row) {
+        if (!row || !(Number(row.qtyHeld) > 0)) return;
+        var sym = String(row.symbol || '').trim().toUpperCase();
+        var sc = w.db.get(timelineHeldKey(accId, sym));
+        if (sc !== undefined && sc > 0n) row.qtyExact = exactNumOrStr(sc, qtyDecimals(sym));
+      });
+    });
+  } catch (e) { /* display falls back to the float quantity */ }
+}
 
 // Form-facing quantity text: the stored exact digits in plain decimal form
 // (a round-trip number like 1e-18 reads "0.000000000000000001", exponent

@@ -307,10 +307,17 @@ function tradeBlock(t, main, accountNameById, kind, fifoCtx, swapInfo, viewScope
     var currentScopeIds = Array.isArray(viewScopeIds) ? viewScopeIds : [];
     var currentSourceLegs = transferSourceLegs(t).filter(function (leg) { return currentScopeIds.indexOf(leg.accountId) !== -1; });
     if (transferSourceLegs(t).length > 1 && currentSourceLegs.length) {
-      var ownQty = currentSourceLegs.reduce(function (sum, leg) { return sum + leg.qty; }, 0);
-      var ownFee = currentSourceLegs.reduce(function (sum, leg) { return sum + leg.fee; }, 0);
+      // Exact sums over the stored digits (more than one leg: `sources`).
+      var ownDec = qtyDecimals(tSym);
+      var ownSum = function (field) {
+        return exactNumOrStr((transferSourcesOf(t) || []).reduce(function (sum, leg) {
+          return currentScopeIds.indexOf(leg.accountId) === -1 ? sum : sum + exactScaledOf(leg[field], ownDec);
+        }, 0n), ownDec);
+      };
+      var ownQty = ownSum('qtyRaw');
+      var ownFee = ownSum('feeRaw');
       var ownText = qa(ownQty, tSym);
-      if (ownFee > 0) ownText += ' · fee ' + qa(ownFee, tSym);
+      if (Number(ownFee) > 0) ownText += ' · fee ' + qa(ownFee, tSym);
       box.appendChild(statRow('From this account', ownText, ownQty, false));
     }
     if (xferFee > 0) {
@@ -355,7 +362,7 @@ function tradeBlock(t, main, accountNameById, kind, fifoCtx, swapInfo, viewScope
     var recTotal = 0;
     if (!outsC.length) {
       var netQ = Number(t.qty) - xferFee;
-      recLines.push(qa(netQ, tSym));
+      recLines.push(qa(transferArrivalExact(t, null), tSym));
       recTotal = (isFinite(netQ) && netQ > 0) ? netQ : 0;
     } else {
       outsC.forEach(function (o) {
@@ -365,7 +372,7 @@ function tradeBlock(t, main, accountNameById, kind, fifoCtx, swapInfo, viewScope
           var arr = transferRowArrival(o, t.symbol);
           var arrSym = (o.toSymbol === undefined || o.toSymbol === null || String(o.toSymbol).trim() === '')
             ? tSym : String(o.toSymbol).trim().toUpperCase();
-          var txt = qa(arr, arrSym) + ' → ' + nm;
+          var txt = qa(transferArrivalExact(t, o), arrSym) + ' → ' + nm;
           var oFee = (o.fee !== undefined && o.fee !== null && String(o.fee).trim() !== '') ? Number(o.fee) : 0;
           if (isFinite(oFee) && oFee > 0) txt += ' · fee ' + qa(o.fee, tSym);
           recLines.push(txt);
@@ -373,13 +380,13 @@ function tradeBlock(t, main, accountNameById, kind, fifoCtx, swapInfo, viewScope
         } else {
           var arr2 = Number(o.qty);
           var lab = String(o.label || '').trim();
-          recLines.push(qa(arr2, tSym) + ' → ' + lab + ' (external)');
+          recLines.push(qa(transferArrivalExact(t, o), tSym) + ' → ' + lab + ' (external)');
           if (isFinite(arr2) && arr2 > 0) recTotal += arr2;
         }
       });
       var selfC = transferSelfQtyOf(t);
       if (selfC > 0) {
-        recLines.push(qa(selfC, tSym) + ' → same account (received back)');
+        recLines.push(qa(t.selfQty, tSym) + ' → same account (received back)');
         recTotal += selfC;
       }
     }
@@ -712,7 +719,7 @@ function soldBlock(t, slices, ctx) {
   }
   var full = isFinite(bought) && bought > 0 && closed >= bought - 1e-9;
   var scope = (isFinite(bought) && bought > 0)
-    ? fmtQty(closed, sym) + ' of ' + fmtQty(bought, sym) + ' ' + sym
+    ? fmtQty(closed, sym) + ' of ' + fmtQty(t.qty, sym) + ' ' + sym
     : fmtQty(closed, sym) + ' ' + sym;
   var wrap = document.createElement('div');
   wrap.className = 'lot-links';

@@ -137,12 +137,12 @@ function transferCsvDest(t, accName) {
     if (isTransferOutputInternal(o)) {
       var id = String(o.toAccountId).trim();
       var nm = (accName && accName[id]) || id;
-      return nm + ':' + String(transferRowArrival(o, t.symbol));
+      return nm + ':' + String(transferArrivalExact(t, o));
     }
-    return String(o.label || '').trim() + ':' + String(Number(o.qty)) + ' (external)';
+    return String(o.label || '').trim() + ':' + String(transferArrivalExact(t, o)) + ' (external)';
   });
   var selfQ = transferSelfQtyOf(t);
-  if (selfQ > 0) parts.push('same account:' + String(selfQ));
+  if (selfQ > 0) parts.push('same account:' + String(t.selfQty));
   return parts.join('; ');
 }
 

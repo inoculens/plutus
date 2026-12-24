@@ -381,6 +381,7 @@ function buildGroupSubs(st, members, host, dtrades, main, method) {
   var perRows = {};
   try {
     var pf = computePortfolio(dtrades, livePrices, method);
+    if (pf) noteExactHeld(pf.byAccount, dtrades);
     members.forEach(function (m) {
       if (cashIds[m.id]) { perRows[m.id] = []; return; }
       var mm = (pf && pf.byAccount) ? pf.byAccount[m.id] : null;

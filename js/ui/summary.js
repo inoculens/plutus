@@ -110,7 +110,7 @@ function summaryNativeHoldings(rows, cash, tickers) {
   }
   (rows || []).forEach(function (row) {
     if (!row || !(Number(row.qtyHeld) > 0)) return;
-    add(row.symbol, row.qtyHeld);
+    add(row.symbol, row.qtyExact !== undefined ? row.qtyExact : row.qtyHeld);
   });
   (cash || []).forEach(function (c) {
     if (c && isFinite(Number(c.native))) add(c.ticker, Number(c.native));

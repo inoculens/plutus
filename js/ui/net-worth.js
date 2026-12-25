@@ -581,6 +581,51 @@ function fetchNetWorthHistorySeries(symbol, kind, main, start, end, onProgress) 
         return series;
       });
     }
+    // DefiLlama daily closes (USD): the days no exchange or archive holds.
+    // `known` is what the earlier providers returned; its days are left out,
+    // so an exchange close is never mixed with an aggregator's.
+    var llamaAnswered = false; // every request answered: a missing day had no price
+    function fetchLlamaSeries(known) {
+      var key = llamaCoinKey(sym);
+      var have = dict();
+      ((known && known.points) || []).forEach(function (point) { have[Math.floor(point.at / 86400000)] = true; });
+      var chunks = makeChunks(queryStart, queryEnd, 400); // the API answers at most 500 points
+      var points = [];
+      var errors = [];
+      function next(index) {
+        if (index >= chunks.length) {
+          llamaAnswered = !errors.length;
+          if (!points.length) return Promise.reject(new Error(errors[0] || 'DefiLlama returned no prices'));
+          return Promise.resolve({ currency: 'USD', points: points, error: errors.join('; ').slice(0, 800) });
+        }
+        var chunk = chunks[index];
+        // One point per UTC day, at its close.
+        var firstClose = Math.floor(chunk.start / 86400) * 86400 + 86399;
+        var span = Math.max(1, Math.ceil((chunk.end - firstClose) / 86400) + 1);
+        report('DefiLlama', index, chunks.length, chunk);
+        return fetchWithTimeout(histNetFetch, 'https://coins.llama.fi/chart/' + encodeURIComponent(key).replace('%3A', ':') +
+          '?start=' + firstClose + '&span=' + span + '&period=1d&searchWidth=12h').then(function (response) {
+          if (!response.ok) throw new Error('DefiLlama HTTP ' + response.status);
+          return response.json();
+        }).then(function (data) {
+          var row = data && data.coins ? data.coins[key] : null;
+          ((row && Array.isArray(row.prices)) ? row.prices : []).forEach(function (quote) {
+            var at = Number(quote && quote.timestamp) * 1000;
+            var price = Number(quote && quote.price);
+            // A close recorded just after midnight belongs to the day before.
+            var day = Math.round((at / 1000 - 86399) / 86400);
+            if (!isFinite(at) || !isFinite(price) || price <= 0 || have[day]) return;
+            have[day] = true;
+            points.push({ at: at, price: price, currency: 'USD' });
+          });
+          report('DefiLlama', index + 1, chunks.length, chunk);
+        }).then(null, function (error) {
+          report('DefiLlama', index, chunks.length, chunk, 'download-error', error, 1);
+          errors.push(String(error && error.message ? error.message : error));
+        }).then(function () { return next(index + 1); });
+      }
+      return next(0);
+    }
     function mergeSeries(first, second) {
       if (!first) return second;
       if (!second) return first;
@@ -618,6 +663,26 @@ function fetchNetWorthHistorySeries(symbol, kind, main, start, end, onProgress) 
       }
       return true;
     }
+    // Days without a price at any source (owner rule): the line stays flat at
+    // the last known price until the next one. Only when DefiLlama, which
+    // covers a coin's whole life, answered in full: while a source is out of
+    // reach a gap stays a gap. Days before the first price stay unknown.
+    function carryLastPrice(series) {
+      var dayMs = 86400000;
+      var maxGap = 36 * 60 * 60 * 1000;
+      var points = series.points.sort(function (a, b) { return a.at - b.at; });
+      var filled = [];
+      function fill(from, until) {
+        for (var at = from.at + dayMs; until - (at - dayMs) > maxGap; at += dayMs) {
+          filled.push({ at: at, price: from.price, currency: from.currency || series.currency });
+        }
+      }
+      for (var i = 1; i < points.length; i++) fill(points[i - 1], points[i].at);
+      // The newest day may still get its price.
+      var last = points[points.length - 1];
+      if (last && end - last.at > 2 * dayMs) fill(last, Math.min(end, Date.now()));
+      series.points = points.concat(filled).sort(function (a, b) { return a.at - b.at; });
+    }
     function completeCryptoHistory() {
       var combined = null;
       // Market data in USD only: every point reaches the display fiat at the
@@ -633,17 +698,21 @@ function fetchNetWorthHistorySeries(symbol, kind, main, start, end, onProgress) 
         providers.push(function () {
           return fetchPlutusDailyCryptoSeries(sym, queryStart * 1000, queryEnd * 1000);
         });
+        // Then the days it lacks, before the hosts whose free history is short.
+        providers.push(function () { return fetchLlamaSeries(combined); });
       }
       coinGeckoCurrencies.forEach(function (code) {
         providers.push(function () { return fetchCoinGeckoSeries(code); });
       });
       if (COINBASE_SYMBOLS.indexOf(sym) !== -1) providers.push(fetchCoinbaseSeries);
       if (!preferStaticArchive) {
+        providers.push(function () { return fetchLlamaSeries(combined); });
         providers.push(function () {
           return fetchPlutusDailyCryptoSeries(sym, queryStart * 1000, queryEnd * 1000);
         });
       }
       function nextProvider(index) {
+        if (index >= providers.length && llamaAnswered && combined && combined.points.length) carryLastPrice(combined);
         if (hasFullCoverage(combined)) {
           combined.error = '';
           return Promise.resolve(combined);

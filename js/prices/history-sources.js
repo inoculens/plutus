@@ -1,6 +1,6 @@
 'use strict';
-// Historical price sources per asset kind (CoinGecko, public archive, Kraken,
-// Stooq, Coinbase, Yahoo) and fetchHistoricalPrice, which picks among them.
+// Historical price sources per asset kind (public archive, Coinbase, DefiLlama,
+// CoinGecko, Kraken, Stooq, Yahoo) and fetchHistoricalPrice, which picks among them.
 
 function toCoingeckoDate(dateStr) {
   if (!isValidDateStr(dateStr)) return null;
@@ -46,7 +46,10 @@ function fetchHistoricalCryptoPrice(symbol, dateStr, vs) {
   function deepFallback() {
     return krakenFallback().then(function (kp) {
       if (isFinite(kp) && kp > 0) { histDiagClear(sym, dateStr.slice(0, 10), cur); return kp; }
-      return fetchStooqCryptoHistory(sym, dateStr, cur);
+      return fetchStooqCryptoHistory(sym, dateStr, cur).then(function (sp) {
+        if (isFinite(sp) && sp > 0) return sp;
+        return fetchLlamaLastPrice(sym, dateStr, cur);
+      });
     });
   }
   var day10 = dateStr.slice(0, 10);
@@ -86,12 +89,18 @@ function fetchHistoricalCryptoPrice(symbol, dateStr, vs) {
   // every covered asset (USD closes corroborated by several trusted exchanges,
   // built by the market-history workflow), so a large ledger needs no
   // per-day requests at all. On a miss: Coinbase public candles (no key,
-  // deep history), then CoinGecko, Kraken and Stooq.
+  // deep history), DefiLlama (every mapped coin, its whole life), then
+  // CoinGecko, Kraken and Stooq. DefiLlama goes before CoinGecko because it
+  // answers with the day's close like the sources above; CoinGecko's per-day
+  // price is the one at 00:00, a day earlier in effect.
   return fetchArchiveHistory(sym, dateStr, cur).then(function (ap) {
     if (isFinite(ap) && ap > 0) return ap;
     return fetchCoinbaseHistory(sym, dateStr, cur).then(function (cb) {
       if (isFinite(cb) && cb > 0) return cb;
-      return coingeckoAndBeyond();
+      return fetchLlamaHistory(sym, dateStr, cur).then(function (lp) {
+        if (isFinite(lp) && lp > 0) return lp;
+        return coingeckoAndBeyond();
+      });
     });
   });
 }
@@ -132,7 +141,95 @@ function fetchArchiveHistory(sym, dateStr, vs) {
   });
 }
 
-// Third source for crypto history when the first two fail or omit the fiat:
+// DefiLlama historical prices, by the same CoinGecko id as the live quote: no
+// key, CORS-open, back to a coin's first market. It fills the days no exchange
+// candle covers: before an exchange listed the coin (KAVA and HNT before 2023)
+// or after the last one dropped it (MOBILE, COVAL). Checked on 2026-12-25
+// against the daily closes of the archive and Coinbase for those four coins:
+// the typical difference is 0.1% to 0.4%; after the delistings, 0.2% from
+// Coinbase's dated spot prices. The API answers with the price nearest to the
+// moment asked, the day's close (now, for today); one further away than
+// LLAMA_MAX_DRIFT_S (half a day: nearer to another day) stays unknown.
+var LLAMA_MAX_DRIFT_S = 12 * 3600;
+function llamaCoinKey(sym) {
+  var s = String(sym || '').trim().toUpperCase();
+  return Object.prototype.hasOwnProperty.call(SYMBOL_MAP, s) ? 'coingecko:' + SYMBOL_MAP[s] : '';
+}
+function fetchLlamaHistory(sym, dateStr, vs) {
+  var s = String(sym || '').trim().toUpperCase();
+  var c = String(vs || '').trim().toUpperCase();
+  var day = (typeof dateStr === 'string' && /^\d{4}-\d{2}-\d{2}/.test(dateStr)) ? dateStr.slice(0, 10) : '';
+  var key = llamaCoinKey(s);
+  if (!key || !isValidDateStr(day) || isFutureDateStr(day)) return Promise.resolve(null);
+  var close = Date.parse(day + 'T23:59:59Z') / 1000;
+  if (!isFinite(close) || typeof window === 'undefined' || !window.fetch) return Promise.resolve(null);
+  close = Math.min(close, Math.floor(Date.now() / 1000));
+  var url = 'https://coins.llama.fi/prices/historical/' + close + '/' + encodeURIComponent(key).replace('%3A', ':') +
+    '?searchWidth=12h';
+  return histNetFetch(url).then(function (res) {
+    if (!res.ok) throw new Error('llama-http-' + res.status);
+    return res.json();
+  }).then(function (data) {
+    var row = data && data.coins ? data.coins[key] : null;
+    var usd = row ? Number(row.price) : NaN;
+    var off = row ? Math.abs(Number(row.timestamp) - close) : NaN;
+    if (!(isFinite(usd) && usd > 0 && off <= LLAMA_MAX_DRIFT_S)) {
+      histDiagNote(s, day, c, 'DefiLlama: no price for date');
+      return null;
+    }
+    if (c === 'USD') { histDiagClear(s, day, c); return usd; }
+    return fetchEcbRate(day, 'USD', c).then(function (r) {
+      var v = usd * Number(r.rate);
+      if (isFinite(v) && v > 0) { histDiagClear(s, day, c); return v; }
+      return null;
+    }, function () { return null; });
+  }).then(null, function (e) {
+    var msg = String((e && e.message) || e);
+    if (msg.indexOf('llama-http-') === 0) histDiagNote(s, day, c, 'DefiLlama HTTP ' + msg.slice(11));
+    else histDiagNote(s, day, c, 'DefiLlama unreachable');
+    return null;
+  });
+}
+
+// A day without a price at any source (owner rule): a barely traded coin keeps
+// the price of its last day that had one, until the next. Asked last, and only
+// a proper answer counts: it lists the daily prices up to the day wanted, that
+// day included, so a source that was merely out of reach before gives the real
+// price here, never a stale one. Older than LLAMA_CARRY_DAYS stays unknown.
+var LLAMA_CARRY_DAYS = 31;
+function fetchLlamaLastPrice(sym, dateStr, vs) {
+  var s = String(sym || '').trim().toUpperCase();
+  var c = String(vs || '').trim().toUpperCase();
+  var day = String(dateStr || '').slice(0, 10);
+  var key = llamaCoinKey(s);
+  if (!key || !isValidDateStr(day) || isFutureDateStr(day)) return Promise.resolve(null);
+  var close = Math.min(Date.parse(day + 'T23:59:59Z') / 1000, Math.floor(Date.now() / 1000));
+  if (!isFinite(close)) return Promise.resolve(null);
+  return histNetFetch('https://coins.llama.fi/chart/' + encodeURIComponent(key).replace('%3A', ':') +
+    '?end=' + close + '&span=' + LLAMA_CARRY_DAYS + '&period=1d&searchWidth=12h').then(function (res) {
+    if (!res.ok) throw new Error('llama-http-' + res.status);
+    return res.json();
+  }).then(function (data) {
+    var row = data && data.coins ? data.coins[key] : null;
+    var last = null;
+    ((row && Array.isArray(row.prices)) ? row.prices : []).forEach(function (q) {
+      var at = Number(q && q.timestamp);
+      var p = Number(q && q.price);
+      if (!isFinite(at) || !isFinite(p) || p <= 0) return;
+      if (at > close + LLAMA_MAX_DRIFT_S || at < close - LLAMA_CARRY_DAYS * 86400) return;
+      if (!last || at > last.at) last = { at: at, price: p };
+    });
+    if (!last) return null;
+    if (c === 'USD') { histDiagClear(s, day, c); return last.price; }
+    return fetchEcbRate(day, 'USD', c).then(function (r) {
+      var v = last.price * Number(r.rate);
+      if (isFinite(v) && v > 0) { histDiagClear(s, day, c); return v; }
+      return null;
+    }, function () { return null; });
+  }).then(null, function () { return null; });
+}
+
+// A later source for crypto history when the ones above fail or omit the fiat:
 // Kraken public OHLC, daily close (no key, CORS-enabled). Majors only; the
 // USD close, converted at the official (ECB-first) fixing of that day.
 var KRAKEN_SYMBOLS = ['BTC', 'ETH', 'SOL', 'XRP', 'ADA', 'DOGE', 'AVAX', 'LINK', 'DOT', 'LTC', 'BCH'];
@@ -236,7 +333,13 @@ function fetchStooqCryptoHistory(sym, dateStr, vs) {
 // before the POL migration when the archive (which holds MATIC up to the day
 // before, corroborated by Coinbase and Bitfinex) is out of reach or a day is
 // not in it; POL-USD carries on from the migration day.
-var COINBASE_SYMBOLS = ['BTC', 'ETH', 'SOL', 'XRP', 'ADA', 'DOGE', 'AVAX', 'LINK', 'DOT', 'LTC', 'BCH', 'MATIC', 'POL'];
+// AMP, BTRST, BNT and FET are here for the days the archive does not hold (FET's
+// start on 2023-02-20; Coinbase has it from 2021-07-27) and CoinGecko's free
+// history, one year deep, cannot reach. MOBILE-USD and COVAL-USD are
+// delisted like MATIC-USD and still serve their candles (2024-02-22 to
+// 2025-06-26 and 2021-12-08 to 2024-07-19).
+var COINBASE_SYMBOLS = ['BTC', 'ETH', 'SOL', 'XRP', 'ADA', 'DOGE', 'AVAX', 'LINK', 'DOT', 'LTC', 'BCH', 'MATIC', 'POL', 'AMP',
+  'BTRST', 'FET', 'BNT', 'MOBILE', 'COVAL'];
 function fetchCoinbaseHistory(sym, dateStr, vs) {
   var s = String(sym || '').trim().toUpperCase();
   var c = String(vs || '').trim().toUpperCase();

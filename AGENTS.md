@@ -191,6 +191,10 @@ there makes Netlify redeploy automatically (see Repositories and branches).
   venue can be another asset (Coinbase's MNT is the Mongolian tugrik). Quotes
   with a timestamp older than 30 minutes, and cached prices older than 15
   minutes, never count as live.
+- A past crypto day without a price at any source keeps the price of the last
+  day that had one, until the next (owner rule, for barely traded coins:
+  `fetchLlamaLastPrice`, `carryLastPrice`). Only when the source answered: an
+  outage stays a reported gap, and days before the first price stay unknown.
 - Fiat rates are never a consensus (owner rule): official sources only, in
   a fixed order of priority, the first that answers wins: the ECB fixing
   (Frankfurter or the ECB Data Portal), then FED H.10, then central banks

@@ -292,6 +292,166 @@ async function main() {
     assert.ok(app.liveVenuesFor('BTC').length >= 10, 'BTC is quoted by at least ten venues');
   }
 
+  // 14. AMP: priced by CoinGecko id and by every venue whose market was
+  //     verified, each one enough on its own; never from Gemini, whose
+  //     price step is about 2% of the price.
+  {
+    const usd = 0.000463;
+    const ampVenues = {
+      Coinbase: url => url === 'https://api.coinbase.com/v2/exchange-rates?currency=USD' &&
+        ok({ data: { currency: 'USD', rates: { AMP: String(1 / usd) } } }),
+      CoinGecko: url => url.startsWith('https://api.coingecko.com/api/v3/simple/price?ids=amp-token,') &&
+        ok({ 'amp-token': { usd, last_updated_at: Math.floor(now() / 1000) } }),
+      DefiLlama: url => url.startsWith('https://coins.llama.fi/prices/current/coingecko:amp-token,') &&
+        ok({ coins: { 'coingecko:amp-token': { price: usd, timestamp: Math.floor(now() / 1000) } } }),
+      Binance: url => url.startsWith('https://data-api.binance.vision/') && url.includes('AMPUSDT') &&
+        ok([{ symbol: 'AMPUSDT', lastPrice: String(usd), closeTime: now() }]),
+      'Coinbase Exchange': url => url === 'https://api.exchange.coinbase.com/products/AMP-USD/ticker' &&
+        ok({ price: String(usd), time: new Date().toISOString() }),
+      'Crypto.com': url => url === 'https://api.crypto.com/exchange/v1/public/get-tickers' &&
+        ok({ code: 0, result: { data: [{ i: 'AMP_USD', a: String(usd), t: now() }] } }),
+      Gate: url => url === 'https://api.gateio.ws/api/v4/spot/tickers?currency_pair=AMP_USDT' &&
+        ok([{ currency_pair: 'AMP_USDT', last: String(usd) }]),
+      Bitvavo: url => url === 'https://api.bitvavo.com/v2/ticker/price' &&
+        ok([{ market: 'AMP-EUR', price: String(usd / 1.1) }, { market: 'USDC-EUR', price: String(1 / 1.1) }])
+    };
+    const official = url => url.includes('frankfurter') && ok({ date: '2026-12-24', rate: 1 / 1.1 });
+    for (const label of Object.keys(ampVenues)) {
+      const app = createApp(url => ampVenues[label](url) || official(url) || down());
+      const out = await app.refreshAllPrices(['AMP'], 'USD', { AMP: 'crypto' });
+      near(out.AMP, usd, 0.001, label + ' alone prices AMP');
+      assert.deepEqual(Array.from(app.lastPriceSources.AMP), [label]);
+    }
+    const app = createApp(down);
+    assert.deepEqual(Array.from(app.liveVenuesFor('AMP')).sort(), Object.keys(ampVenues).sort(), 'the verified AMP venues');
+    assert.equal((await app.refreshAllPrices(['AMP'], 'USD', { AMP: 'crypto' })).AMP, null, 'unreachable stays unknown, never 0');
+
+    // A past day outside the archive reads Coinbase's candles (they go back
+    // to the listing in 2021; CoinGecko's free history stops at a year).
+    const past = createApp(url => url.startsWith('https://api.exchange.coinbase.com/products/AMP-USD/candles?') ? ok(
+      [[Date.UTC(2024, 2, 1) / 1000, 0.00487, 0.00515, 0.00494, 0.0051, 464381218]]) : down());
+    assert.equal(await past.fetchHistoricalPrice('AMP', '2024-03-01', 'USD', 'crypto'), 0.0051, 'a past AMP day is priced');
+  }
+
+  // 15. BTRST (Braintrust): the same, for its five verified venues.
+  {
+    const usd = 0.0419;
+    const venues = {
+      Coinbase: url => url === 'https://api.coinbase.com/v2/exchange-rates?currency=USD' &&
+        ok({ data: { currency: 'USD', rates: { BTRST: String(1 / usd) } } }),
+      CoinGecko: url => url.startsWith('https://api.coingecko.com/api/v3/simple/price?ids=braintrust,') &&
+        ok({ braintrust: { usd, last_updated_at: Math.floor(now() / 1000) } }),
+      DefiLlama: url => url.startsWith('https://coins.llama.fi/prices/current/coingecko:braintrust,') &&
+        ok({ coins: { 'coingecko:braintrust': { price: usd, timestamp: Math.floor(now() / 1000) } } }),
+      'Coinbase Exchange': url => url === 'https://api.exchange.coinbase.com/products/BTRST-USD/ticker' &&
+        ok({ price: String(usd), time: new Date().toISOString() }),
+      Gate: url => url === 'https://api.gateio.ws/api/v4/spot/tickers?currency_pair=BTRST_USDT' &&
+        ok([{ currency_pair: 'BTRST_USDT', last: String(usd) }])
+    };
+    for (const label of Object.keys(venues)) {
+      const app = createApp(url => venues[label](url) || down());
+      const out = await app.refreshAllPrices(['BTRST'], 'USD', { BTRST: 'crypto' });
+      near(out.BTRST, usd, 0.001, label + ' alone prices BTRST');
+      assert.deepEqual(Array.from(app.lastPriceSources.BTRST), [label]);
+    }
+    const app = createApp(down);
+    assert.deepEqual(Array.from(app.liveVenuesFor('BTRST')).sort(), Object.keys(venues).sort(), 'the verified BTRST venues');
+    const past = createApp(url => url.startsWith('https://api.exchange.coinbase.com/products/BTRST-USD/candles?') ? ok(
+      [[Date.UTC(2024, 2, 1) / 1000, 0.9, 0.98, 0.949, 0.936, 247028.13]]) : down());
+    assert.equal(await past.fetchHistoricalPrice('BTRST', '2024-03-01', 'USD', 'crypto'), 0.936, 'a past BTRST day is priced');
+  }
+
+  // 16. FET's days before the archive starts (2023-02-20) come from Coinbase.
+  {
+    const past = createApp(url => url.startsWith('https://api.exchange.coinbase.com/products/FET-USD/candles?') ? ok(
+      [[Date.UTC(2022, 5, 1) / 1000, 0.15, 0.17, 0.16, 0.1533, 1000]]) : down());
+    assert.equal(await past.fetchHistoricalPrice('FET', '2022-06-01', 'USD', 'crypto'), 0.1533, 'a FET day before the archive is priced');
+  }
+
+  // 17. BNT (Bancor): the same, for its seven verified venues; the thin or
+  //     deviating books (OKX, Gate, Crypto.com) are never asked.
+  {
+    const usd = 0.196;
+    const venues = {
+      Kraken: url => url.startsWith('https://api.kraken.com/0/public/Ticker') && url.includes(',BNTUSD,') &&
+        ok({ error: [], result: { BNTUSD: { c: [String(usd), '1'] } } }),
+      Coinbase: url => url === 'https://api.coinbase.com/v2/exchange-rates?currency=USD' &&
+        ok({ data: { currency: 'USD', rates: { BNT: String(1 / usd) } } }),
+      CoinGecko: url => url.startsWith('https://api.coingecko.com/api/v3/simple/price?ids=bancor,') &&
+        ok({ bancor: { usd, last_updated_at: Math.floor(now() / 1000) } }),
+      DefiLlama: url => url.startsWith('https://coins.llama.fi/prices/current/coingecko:bancor,') &&
+        ok({ coins: { 'coingecko:bancor': { price: usd, timestamp: Math.floor(now() / 1000) } } }),
+      Binance: url => url.startsWith('https://data-api.binance.vision/') && url.includes('BNTUSDT') &&
+        ok([{ symbol: 'BNTUSDT', lastPrice: String(usd), closeTime: now() }]),
+      'Coinbase Exchange': url => url === 'https://api.exchange.coinbase.com/products/BNT-USD/ticker' &&
+        ok({ price: String(usd), time: new Date().toISOString() }),
+      Bitvavo: url => url === 'https://api.bitvavo.com/v2/ticker/price' &&
+        ok([{ market: 'BNT-EUR', price: String(usd / 1.1) }, { market: 'USDC-EUR', price: String(1 / 1.1) }])
+    };
+    const official = url => url.includes('frankfurter') && ok({ date: '2026-12-24', rate: 1 / 1.1 });
+    for (const label of Object.keys(venues)) {
+      const app = createApp(url => venues[label](url) || official(url) || down());
+      const out = await app.refreshAllPrices(['BNT'], 'USD', { BNT: 'crypto' });
+      near(out.BNT, usd, 0.001, label + ' alone prices BNT');
+      assert.deepEqual(Array.from(app.lastPriceSources.BNT), [label]);
+    }
+    const app = createApp(down);
+    assert.deepEqual(Array.from(app.liveVenuesFor('BNT')).sort(), Object.keys(venues).sort(), 'the verified BNT venues');
+    const past = createApp(url => url.startsWith('https://api.exchange.coinbase.com/products/BNT-USD/candles?') ? ok(
+      [[Date.UTC(2024, 2, 1) / 1000, 0.7, 0.8, 0.75, 0.78, 1000]]) : down());
+    assert.equal(await past.fetchHistoricalPrice('BNT', '2024-03-01', 'USD', 'crypto'), 0.78, 'a past BNT day is priced');
+  }
+
+  // 18. MOBILE (Helium Mobile, 6 decimals): CoinGecko, DefiLlama and
+  //     Coinbase's retail rate; its delisted exchange market prices past days only.
+  {
+    const usd = 0.0000464;
+    const venues = {
+      Coinbase: url => url === 'https://api.coinbase.com/v2/exchange-rates?currency=USD' &&
+        ok({ data: { currency: 'USD', rates: { MOBILE: String(1 / usd) } } }),
+      CoinGecko: url => url.startsWith('https://api.coingecko.com/api/v3/simple/price?ids=helium-mobile,') &&
+        ok({ 'helium-mobile': { usd, last_updated_at: Math.floor(now() / 1000) } }),
+      DefiLlama: url => url.startsWith('https://coins.llama.fi/prices/current/coingecko:helium-mobile,') &&
+        ok({ coins: { 'coingecko:helium-mobile': { price: usd, timestamp: Math.floor(now() / 1000) } } })
+    };
+    for (const label of Object.keys(venues)) {
+      const app = createApp(url => venues[label](url) || down());
+      const out = await app.refreshAllPrices(['MOBILE'], 'USD', { MOBILE: 'crypto' });
+      near(out.MOBILE, usd, 0.001, label + ' alone prices MOBILE');
+      assert.deepEqual(Array.from(app.lastPriceSources.MOBILE), [label]);
+    }
+    const app = createApp(down);
+    assert.deepEqual(Array.from(app.liveVenuesFor('MOBILE')).sort(), Object.keys(venues).sort(), 'the verified MOBILE venues');
+    assert.equal(app.qtyEntryDecimals('MOBILE'), 6, 'MOBILE has 6 decimals on Solana');
+    const past = createApp(url => url.startsWith('https://api.exchange.coinbase.com/products/MOBILE-USD/candles?') ? ok(
+      [[Date.UTC(2024, 2, 1) / 1000, 0.003, 0.004, 0.0035, 0.0038, 1000]]) : down());
+    assert.equal(await past.fetchHistoricalPrice('MOBILE', '2024-03-01', 'USD', 'crypto'), 0.0038, 'a past MOBILE day is priced');
+  }
+
+  // 19. COVAL (Circuits of Value, 8 decimals): only CoinGecko and DefiLlama;
+  //     Coinbase's rate is off by more than the 1% rule allows and is ignored.
+  {
+    const usd = 0.0000128;
+    const gecko = url => url.startsWith('https://api.coingecko.com/api/v3/simple/price?ids=circuits-of-value,') &&
+      ok({ 'circuits-of-value': { usd, last_updated_at: Math.floor(now() / 1000) } });
+    const llama = url => url.startsWith('https://coins.llama.fi/prices/current/coingecko:circuits-of-value,') &&
+      ok({ coins: { 'coingecko:circuits-of-value': { price: usd, timestamp: Math.floor(now() / 1000) } } });
+    const coinbase = url => url === 'https://api.coinbase.com/v2/exchange-rates?currency=USD' &&
+      ok({ data: { currency: 'USD', rates: { COVAL: String(1 / (usd * 1.06)) } } });
+    for (const [label, feed] of [['CoinGecko', gecko], ['DefiLlama', llama]]) {
+      const app = createApp(url => feed(url) || coinbase(url) || down());
+      const out = await app.refreshAllPrices(['COVAL'], 'USD', { COVAL: 'crypto' });
+      near(out.COVAL, usd, 0.001, label + ' alone prices COVAL');
+      assert.deepEqual(Array.from(app.lastPriceSources.COVAL), [label]);
+    }
+    const app = createApp(down);
+    assert.deepEqual(Array.from(app.liveVenuesFor('COVAL')).sort(), ['CoinGecko', 'DefiLlama'], 'the verified COVAL venues');
+    assert.equal(app.qtyEntryDecimals('COVAL'), 8, 'COVAL has 8 decimals');
+    const past = createApp(url => url.startsWith('https://api.exchange.coinbase.com/products/COVAL-USD/candles?') ? ok(
+      [[Date.UTC(2024, 2, 1) / 1000, 0.01, 0.02, 0.015, 0.016, 1000]]) : down());
+    assert.equal(await past.fetchHistoricalPrice('COVAL', '2024-03-01', 'USD', 'crypto'), 0.016, 'a past COVAL day is priced');
+  }
+
   clearInterval(keepAlive);
   completed = true;
   console.log('live price consensus checks passed');

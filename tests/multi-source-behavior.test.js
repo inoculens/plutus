@@ -38,11 +38,13 @@ const ms = (srcB, extra) => mk(Object.assign({
   outputs: [{ label: 'x', qty: 0.498, spend: true }]
 }, extra || {}));
 
-// Max by date: ignores later records and the record being edited.
+// Max by date: leaves later records funded and ignores the one being edited.
 const tr = [buy('B', 0.5, '2026-01-10'), mk({ id: 'sp', type: 'transfer', symbol: 'BTC', qty: 0.2, networkFee: 0, date: '2026-02-01', accountId: 'B', outputs: [{ label: 'x', qty: 0.2, spend: true }] })];
-assert.equal(C.transferSourceMaxQty(tr, 'B', 'BTC', '2026-03-01', null), '0.3');
-assert.equal(C.transferSourceMaxQty(tr, 'B', 'BTC', '2026-03-01', 'sp'), '0.5');
-assert.equal(C.transferSourceMaxQty(tr, 'B', 'BTC', '2026-01-05', null), '');
+const maxOf = (date, slotId) => C.maxSpendText(C.maxSpend({ accounts, trades: tr }, { accountId: 'B', date, slotId }));
+assert.equal(maxOf('2026-03-01'), '0.3');
+assert.equal(maxOf('2026-01-15'), '0.3');
+assert.equal(maxOf('2026-03-01', 'sp'), '0.5');
+assert.equal(maxOf('2026-01-05'), '');
 
 // Validation: a source of another asset is rejected when the roster is given.
 assert.equal(C.isValidImportTrade(ms('B'), ids, accounts), true);

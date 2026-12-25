@@ -13,17 +13,28 @@ function timelineHeldKey(accountId, symbol) {
 // record does not manufacture unrelated later failures).
 function timelineOutflowShortfalls(trades) {
   var have = new Map();
+  // Largest rounding error each float balance can have picked up so far: at
+  // most half a unit in the last place per amount read and per sum. Without
+  // it an asset with no tolerance (18 decimals) refuses to spend its exact
+  // full balance: 0.2078 + 0.3879 + 0.2382 sums to 0.8338999999999999.
+  var noise = new Map();
   var out = [];
   function get(k) { return have.get(k) || 0; }
+  function noiseOf(k) { return noise.get(k) || 0; }
+  function set(k, v, q) {
+    have.set(k, v);
+    noise.set(k, noiseOf(k) + (Math.abs(v) + Math.abs(q)) * Number.EPSILON);
+  }
   function add(k, q) {
     if (!isFinite(q) || q === 0) return;
-    have.set(k, get(k) + q);
+    set(k, get(k) + q, q);
   }
   function take(t, k, need, accountId) {
     if (!isFinite(need) || need <= 0) return 1;
     var available = get(k);
     var moved = Math.min(need, Math.max(0, available));
-    if (need > moved + ledgerQtyEpsilon(ledgerSym(t))) {
+    var slack = noiseOf(k) + need * Number.EPSILON;
+    if (need > moved + ledgerQtyEpsilon(ledgerSym(t)) + slack) {
       out.push({
         trade: t,
         key: k,
@@ -31,10 +42,11 @@ function timelineOutflowShortfalls(trades) {
         symbol: ledgerSym(t),
         available: available,
         needed: need,
-        shortfall: need - moved
+        shortfall: need - moved,
+        noise: slack
       });
     }
-    have.set(k, Math.max(0, available - moved));
+    set(k, Math.max(0, available - moved), moved);
     return moved > 0 ? (moved / need) : 0;
   }
   ledgerSortByDate(trades).forEach(function (t) {
@@ -50,10 +62,11 @@ function timelineOutflowShortfalls(trades) {
       if (t.type === 'custody-in') add(custodyKey, custodyQty);
       else {
         var custodyMoved = Math.min(custodyQty, Math.max(0, custodyHave));
-        if (custodyQty > custodyMoved + ledgerQtyEpsilon(sym)) {
-          out.push({ trade: t, key: custodyKey, accountId: t.accountId, symbol: sym, available: custodyHave, needed: custodyQty, shortfall: custodyQty - custodyMoved });
+        var custodySlack = noiseOf(custodyKey) + custodyQty * Number.EPSILON;
+        if (custodyQty > custodyMoved + ledgerQtyEpsilon(sym) + custodySlack) {
+          out.push({ trade: t, key: custodyKey, accountId: t.accountId, symbol: sym, available: custodyHave, needed: custodyQty, shortfall: custodyQty - custodyMoved, noise: custodySlack });
         }
-        have.set(custodyKey, Math.max(0, custodyHave - custodyMoved));
+        set(custodyKey, Math.max(0, custodyHave - custodyMoved), custodyMoved);
         // A custody handover's optional network fee is paid separately from
         // the owner's own inventory, never from the third-party pool.
         var custodyFeeRaw = (t.networkFee === undefined || t.networkFee === null || String(t.networkFee).trim() === '') ? 0 : Number(t.networkFee);
@@ -193,7 +206,7 @@ function timelineNewShortfall(original, next, prevOf) {
     var e = shorts[i];
     var prevMap = baseMap.get(prevOf.get(e.trade) || e.trade);
     var prevShort = prevMap ? (prevMap.get(e.key) || 0) : 0;
-    if (e.shortfall > prevShort + ledgerQtyEpsilon(e.symbol)) return e;
+    if (e.shortfall > prevShort + ledgerQtyEpsilon(e.symbol) + e.noise) return e;
   }
   return null;
 }

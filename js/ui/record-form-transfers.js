@@ -232,7 +232,7 @@ function addRecipientRow(data) {
 // "Spend from" lets one transfer debit several accounts holding the same
 // asset. The first row is fixed (primary/anchor: accountId = sources[0]);
 // extra rows are added with + Add source account. Each row has qty, fee,
-// Max (spend everything held at the record date), auto/manual fee toggle,
+// Max (js/ui/record-max.js), auto/manual fee toggle,
 // and remove. Auto mode derives fees from an even split water-filled to
 // per-source caps (fee < qty); manual mode lets the user attribute the fee
 // to any source in full or partially. t-qty stays read-only and derived
@@ -341,12 +341,14 @@ function addSourceRow(data) {
     '<div class="src-actions"><button type="button" class="src-max quiet">Max</button>' +
     '<button type="button" class="src-remove quiet"' + (!list.querySelector('.src-row') ? ' hidden disabled' : '') + '>Remove</button></div>' +
     '<label class="src-auto-wrap"><input type="checkbox" class="src-auto" checked> Auto fee</label>' +
-    '</div>';
+    '</div><p class="fld-hint max-note" role="status" hidden></p>';
   list.appendChild(row);
   try { lnInstallRowSats(row); } catch (eS) { /* amounts stay in the asset */ }
   function changed() { try { syncSourceRowMode(row); } catch (e) { /* ignore */ } try { refreshSourceAccounts(); refreshRecipientAccounts(); } catch (e) { /* ignore */ } try { syncTransferFeePreview(); } catch (e) { /* ignore */ } }
   var acct = row.querySelector('.src-account');
-  if (acct) acct.addEventListener('change', changed);
+  if (acct) acct.addEventListener('change', function () { changed(); refreshMaxFields(); });
+  var qtyIn = row.querySelector('.src-qty');
+  if (qtyIn) qtyIn.addEventListener('input', function () { clearMaxField(maxSourceField(row)); });
   ['.src-qty', '.src-fee'].forEach(function (sel) {
     var el = row.querySelector(sel);
     if (el) el.addEventListener('input', changed);
@@ -355,7 +357,7 @@ function addSourceRow(data) {
   if (auto) auto.addEventListener('change', function () { try { syncSourceRowMode(row); } catch (e) { /* ignore */ } try { syncTransferFeePreview(); } catch (e) { /* ignore */ } });
   var maxBtn = row.querySelector('.src-max');
   if (maxBtn) maxBtn.addEventListener('click', function () {
-    try { fillSourceMax(row); } catch (e) { /* ignore */ } try { syncTransferFeePreview(); } catch (e) { /* ignore */ } });
+    try { fillMaxField(maxSourceField(row)); } catch (e) { /* ignore */ } try { syncTransferFeePreview(); } catch (e) { /* ignore */ } });
   var rm = row.querySelector('.src-remove');
   if (rm) rm.addEventListener('click', function () { try { row.parentNode.removeChild(row); } catch (e) { /* ignore */ } try { refreshSourceAccounts(); refreshRecipientAccounts(); syncTransferFeePreview(); } catch (e) { /* ignore */ } });
   try {
@@ -463,50 +465,6 @@ function syncSourceRowMode(row) {
     if (single) wrap.style.setProperty('display', 'none', 'important');
     else wrap.style.removeProperty('display');
   }
-}
-
-// Most an account can spend on one date: what it held at that point of the
-// ledger, as a plain decimal string ('' when nothing). Records dated after
-// isoDate are ignored (they run later), and so is the record being edited:
-// its own spend is about to be replaced, so it must not shrink the answer.
-// Same-date records stay in, because a new record executes after them.
-function transferSourceMaxQty(trades, accountId, symbol, isoDate, excludeId) {
-  var sym = String(symbol || '').trim().toUpperCase();
-  var list = (trades || []).filter(function (t) {
-    if (!t) return false;
-    if (excludeId && t.id === excludeId) return false;
-    if (isoDate && typeof t.date === 'string' && t.date > isoDate) return false;
-    return true;
-  });
-  var txt = exactQtyHeldString(list, accountId, sym);
-  if (txt === null) return '';
-  var ui = qtyUiText(txt, sym);
-  if (!ui || ui.charAt(0) === '-' || !/[1-9]/.test(ui)) return '';
-  return ui;
-}
-
-// Fill a source row's qty with everything the account held on the record's
-// date (not today's balance). Used by the Max button.
-function fillSourceMax(row) {
-  try {
-    var sel = row.querySelector('.src-account');
-    if (!sel) return;
-    var st = loadState();
-    var acc = accountById(st, sel.value);
-    if (!acc) return;
-    var sym = String(acc.ticker || '').toUpperCase();
-    var dateRaw = uiVal('t-date', '').trim();
-    var iso = dateRaw ? parseDateInput(dateRaw) : todayStr();
-    if (!iso || !isValidDateStr(iso)) iso = null;
-    var maxTxt = transferSourceMaxQty(st.trades || [], sel.value, sym, iso, editingTradeId);
-    var inp = row.querySelector('.src-qty');
-    if (!inp) return;
-    if (!maxTxt) {
-      tradeFormError(acc.name + ' holds no ' + sym + (iso ? ' on ' + fmtDateDmy(iso) : '') + '.');
-      return;
-    }
-    inp.value = maxTxt;
-  } catch (e) { /* ignore */ }
 }
 
 // Apply an even fee split across all source rows (water-filled to caps),

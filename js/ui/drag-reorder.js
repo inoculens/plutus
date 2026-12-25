@@ -504,7 +504,7 @@ function validateTradeReorder(st, accId, date, newOrderIds) {
     var ev = next[i];
     var prevMap = baseMap.get(ev.key);
     var prevShort = prevMap ? (prevMap.get(ev.trade) || 0) : 0;
-    if (ev.shortfall > prevShort + ledgerQtyEpsilon(ev.symbol)) {
+    if (ev.shortfall > prevShort + ledgerQtyEpsilon(ev.symbol) + ev.noise) {
       return { ok: false, reason: 'shortfall', shortfall: ev };
     }
   }

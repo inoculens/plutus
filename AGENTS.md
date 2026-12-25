@@ -224,6 +224,11 @@ there makes Netlify redeploy automatically (see Repositories and branches).
   through `planRecordMove` (`js/data/record-move.js`): same ticker and kind,
   the whole selection judged as one change, all or nothing. A new guard on
   saving a record belongs there too.
+- Max buttons exist only on amounts that leave an account (sell, swap,
+  expense, fiat exchange, third-party handover, transfer sources, amount
+  lent); a buy or anything received has none. They all fill in `maxSpend`
+  (`js/data/max-spend.js`), which must agree with the save guards: never more
+  than they accept, on any date. A new guard on spending belongs there too.
 - Layout is fixed, content is fluid: boxes never resize with values —
   truncate, fit, or reserve space instead (hero panel is the reference).
 - `main` must never create a stacking context (`position: relative` only,

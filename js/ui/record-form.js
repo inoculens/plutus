@@ -31,7 +31,8 @@ function buildTradeForm() {
     '<div id="t-toaccount-row" hidden><label for="t-toaccount" id="t-toaccount-label">To account (optional)' + infoPill('Transfer moves cost basis — only the network + fiat fees count as losses.', 't-toaccount-hint') + '</label>' +
     '<select id="t-toaccount"></select></div>' +
     '<div id="t-qty-row"><label for="t-qty" id="t-qty-label">Quantity' + infoPill('Amount you received (net of any fee taken in asset).', 't-qty-hint') + '</label>' +
-    '<input id="t-qty" autocomplete="off" inputmode="decimal" placeholder="e.g. 1">' +
+    '<div class="fld-max"><input id="t-qty" autocomplete="off" inputmode="decimal" placeholder="e.g. 1">' + maxButtonMarkup('t-qty-max') + '</div>' +
+    '<p class="fld-hint max-note" id="t-qty-max-note" role="status" hidden></p>' +
     '</div>' +
     '<div id="t-toqty-row" hidden><label for="t-toqty" id="t-toqty-label">Received quantity' + infoPill('', 't-toqty-hint') + '</label>' +
     '<input id="t-toqty" autocomplete="off" inputmode="decimal" placeholder="e.g. 15.2">' +
@@ -99,6 +100,7 @@ function buildTradeForm() {
   form.addEventListener('submit', onTradeSubmit);
   var dateEl = document.getElementById('t-date');
   if (dateEl) wireDateInput(dateEl);
+  wireMaxFields();
   // The official rate an exchange is compared with is the fixing of its date.
   if (dateEl) {
     ['input', 'change'].forEach(function (evName) {
@@ -221,11 +223,13 @@ function syncSwapTxUI(isSwap, fromTicker, toTicker) {
   }
 }
 
-// Type sync plus the Lightning sats layer (js/ui/lightning-form.js), which
-// must follow every change of account or type.
+// Type sync plus the Lightning sats layer (js/ui/lightning-form.js) and the
+// Max buttons (js/ui/record-max.js), which must follow every change of
+// account or type.
 function syncTradeTypeUI() {
   syncTradeTypeUIBase();
   try { lnSyncSatsMode(); } catch (e) { /* amounts stay in the asset */ }
+  try { syncMaxButton(); refreshMaxFields(); } catch (e) { /* the amounts can still be typed */ }
 }
 
 function syncTradeTypeUIBase() {
@@ -552,6 +556,7 @@ var editingTradeId = null;
 // To-account row leaks into the next Buy.
 function resetTradeForm() {
   editingTradeId = null;
+  clearMaxFields();
   // A duplicate tx ID confirmed in an earlier, abandoned form asks again here.
   txidDupBypassSig = '';
   var sideReset = document.getElementById('t-side');
@@ -660,6 +665,7 @@ function openStoredTrade(tradeId, asCopy) {
   if (!accounts.length) return;
   buildTradeForm();
   if (asCopy) resetTradeForm();
+  clearMaxFields();
   editingTradeId = asCopy ? null : tradeId;
   var swapPair = null;
   try { swapPair = swapPairForTrade(st, tr); } catch (e) { swapPair = null; }

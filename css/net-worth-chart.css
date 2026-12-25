@@ -380,13 +380,15 @@
   line-height:1.2;
   white-space:nowrap;
 }
-.src-actions .src-max {
+.src-actions .src-max,
+.fld-max-btn {
   background:var(--accent-soft);
   border-color:transparent;
   color:var(--text);
   font-weight:500;
 }
-.src-actions .src-max:hover {
+.src-actions .src-max:hover,
+.fld-max-btn:hover {
   background:var(--accent-soft);
   border-color:transparent;
   color:var(--text);

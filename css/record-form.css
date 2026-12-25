@@ -28,3 +28,33 @@
 #trade-form .info-pill {
   margin-left: 0 !important;
 }
+
+/* An amount with its Max button (js/ui/record-max.js) on one line. */
+.fld-max {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.fld-max > input {
+  flex: 1 1 0;
+  width: 0; /* an auto width would keep the form wider than a small phone */
+  min-width: 0;
+  margin: 0;
+}
+.fld-max > .fld-max-btn {
+  flex: 0 0 auto;
+  min-width: 4rem;
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.fld-max > [hidden] {
+  display: none;
+}
+.max-note {
+  overflow-wrap: anywhere;
+}
+.src-row > .max-note {
+  margin: var(--fld-label-gap) 0 0;
+}

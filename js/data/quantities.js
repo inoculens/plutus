@@ -225,7 +225,12 @@ function exactSatUnit(sym, d, t, legs) {
 // stays in the float engines untouched. Clamping mirrors the engines, so the
 // returned exact quantity agrees with the qtyHeld a unit shows. Walk keys are
 // timelineHeldKey-shaped (accountId \u0001 SYMBOL).
-function exactQtyHeldMap(allTrades) {
+// probe (optional, js/data/max-spend.js) reads balances along the way:
+// `marks` are entries of the list that only stand for a point in time and
+// call mark(entry, ownedOf, custodyOf); take(record, key, left) reports what
+// each outflow leaves of the owned balance (key), or of the funds held for
+// others (key + '\u0002custody', as in timelineOutflowShortfalls).
+function exactQtyHeldMap(allTrades, probe) {
   var db = new Map();
   var custodyDb = new Map(); // custody quantities are part of display balance, never spendable owned inventory
   var decs = new Map();
@@ -240,10 +245,12 @@ function exactQtyHeldMap(allTrades) {
     var v = get(key) + sc;
     db.set(key, v);
   }
-  function held(key) { var v = get(key) - (custodyDb.get(key) || 0n); return v > 0n ? v : 0n; }
+  function custodyOf(key) { return custodyDb.get(key) || 0n; }
+  function held(key) { var v = get(key) - custodyOf(key); return v > 0n ? v : 0n; }
   var list = ledgerSortByDate(allTrades || []);
   for (var wi = 0; wi < list.length; wi++) {
     var t = list[wi];
+    if (probe && probe.marks.has(t)) { probe.mark(t, held, custodyOf); continue; }
     if (!t || typeof t.accountId !== 'string' || t.accountId === '') continue;
     var sym = ledgerSym(t);
     if (!sym) continue;
@@ -260,12 +267,14 @@ function exactQtyHeldMap(allTrades) {
           var custodyTake = sc < custodyHeld ? sc : custodyHeld;
           add(key, sym, -custodyTake);
           custodyDb.set(key, custodyHeld - custodyTake);
+          if (probe) probe.take(t, key + '\u0002custody', custodyHeld - custodyTake);
           // The handover fee is a separate outflow from owned inventory.
           var custodyFeeSc = exactScaledOf(t.networkFee, d);
           if (custodyFeeSc !== null && custodyFeeSc > 0n) {
             var ownedAvailable = held(key);
             var ownedFeeTake = custodyFeeSc < ownedAvailable ? custodyFeeSc : ownedAvailable;
             if (ownedFeeTake > 0n) add(key, sym, -ownedFeeTake);
+            if (probe) probe.take(t, key, ownedAvailable - ownedFeeTake);
           }
         }
       }
@@ -281,6 +290,7 @@ function exactQtyHeldMap(allTrades) {
       var avail = held(key);
       var lean = sc < avail ? sc : avail; // engine clamps oversells
       add(key, sym, -lean);
+      if (probe) probe.take(t, key, avail - lean);
       continue;
     }
     if (t.type !== 'transfer') continue;
@@ -314,6 +324,7 @@ function exactQtyHeldMap(allTrades) {
       var moved = leg.qty < avail ? leg.qty : avail;
       var feeMoved = leg.qty > 0n ? fl((leg.fee * moved) / leg.qty) : 0n;
       add(lk, sym, -moved);
+      if (probe) probe.take(t, lk, avail - moved);
       leg.__key = lk;
       leg.__net = moved - feeMoved;
       movedNetSc += leg.__net;

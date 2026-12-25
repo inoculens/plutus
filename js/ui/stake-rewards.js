@@ -87,21 +87,11 @@ function stakePledgeAccounts(st, kind, ticker) {
 
 var STAKE_REWARD_TYPE_HELP = 'Pending income: earned but not received yet (rewards, interest, an invoice), and deposits you can withdraw any time, such as Aave (choose Total including a pledge). Lending: money lent out of this account that is not under your control until it is repaid, such as a loan to a person or a locked deposit. It stays in your net worth but leaves your Available balance.';
 
-// What this account can still lend: what it holds minus what its other
+// What this account can still lend: its own funds minus what its other
 // lendings already have out (exact). { scaled, dec, ticker } or null.
 function lendingLendable(state, owner, excludeId) {
-  if (!owner) return null;
-  var ticker = String(owner.ticker || '').trim().toUpperCase();
-  var dec = qtyDecimals(ticker);
-  var heldTxt = exactQtyHeldString(state.trades || [], owner.id, ticker);
-  var held = heldTxt === null ? 0n : exactScaledOf(heldTxt, dec);
-  if (held === null) held = 0n;
-  accountStakeRewards(owner).forEach(function (entry) {
-    if (!isStakeLendingEntry(entry) || entry.id === excludeId) return;
-    var p = exactScaledOf(lendingParts(entry).principal, dec);
-    if (p !== null && p > 0n) held -= p;
-  });
-  return { scaled: held > 0n ? held : 0n, dec: dec, ticker: ticker };
+  var most = owner ? maxSpend(state, { accountId: owner.id, date: todayStr(), exceptLendingId: excludeId }) : null;
+  return most ? { scaled: most.max, dec: most.dec, ticker: most.symbol } : null;
 }
 
 function stakeRewardSyncLendable(owner, reward) {
@@ -240,7 +230,7 @@ function buildStakeRewardDialog() {
     '<div id="stake-reward-lending-wrap" hidden>' +
     '<label for="stake-reward-borrower">Borrower or platform (optional)</label><input id="stake-reward-borrower" maxlength="120" autocomplete="off" placeholder="e.g. Alex, Nexo">' +
     '<label for="stake-reward-principal">Amount lent<span id="stake-reward-principal-unit"></span>' + infoPill('What left your hands, in this account\'s own asset. It stays in the account\'s records and in your net worth, but leaves your Available balance until it is repaid. Lending more later? Raise it here.') + '</label>' +
-    '<input id="stake-reward-principal" type="number" min="0" step="any" inputmode="decimal">' +
+    '<div class="fld-max"><input id="stake-reward-principal" type="number" min="0" step="any" inputmode="decimal">' + maxButtonMarkup('stake-reward-principal-max') + '</div>' +
     '<p id="stake-reward-lendable" class="stake-claim-pending" hidden></p>' +
     '</div>' +
     '<label for="stake-reward-balance"><span id="stake-reward-balance-label">Pending amount</span><span id="stake-reward-unit"></span>' + infoPill('The amount as the payer shows it now. Plutus keeps this exact figure, and counts what is earned in your net worth, until you report a new one or it is paid.', 'stake-reward-balance-help') + '</label>' +
@@ -282,6 +272,17 @@ function buildStakeRewardDialog() {
     if (p === null || p0 === null || t0 === null) return;
     var next = t0 + (p - p0);
     document.getElementById('stake-reward-balance').value = next > 0n ? qtyUiText(exactToStringTrim(next, dec), ticker) : '';
+  });
+  document.getElementById('stake-reward-principal-max').addEventListener('click', function () {
+    var st = loadState();
+    var owner = accountById(st, dlg.getAttribute('data-owner-id') || '');
+    var info = lendingLendable(st, owner, dlg.getAttribute('data-reward-id') || '');
+    if (!info) return;
+    if (!(info.scaled > 0n)) { dockError('stake-reward-error', owner.name + ' has no ' + info.ticker + ' left to lend.'); return; }
+    var principal = document.getElementById('stake-reward-principal');
+    principal.value = exactToStringTrim(info.scaled, info.dec);
+    dockError('stake-reward-error', '');
+    principal.dispatchEvent(new Event('input', { bubbles: true })); // the total owed follows
   });
   form.addEventListener('input', function () { stakeRewardSyncEarned(); });
   form.addEventListener('change', function () { stakeRewardSyncEarned(); });

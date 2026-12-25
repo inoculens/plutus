@@ -22,7 +22,8 @@
 }
 
 .trade-edit { margin-left: auto; padding: 0.45rem 0.7rem; min-height: 2.5rem; font-size: 1rem; line-height: 1; }
-.trade-edit:hover { color: var(--accent); border-color: var(--accent-line); }
+.trade-copy { margin-left: 0.25rem; padding: 0.45rem 0.7rem; min-height: 2.5rem; line-height: 1; }
+.trade-edit:hover, .trade-copy:hover { color: var(--accent); border-color: var(--accent-line); }
 
 /* ————— Account detail meta (label / note, inside the header box) ————— */
 .detail-meta-block {

@@ -185,7 +185,7 @@ function tradeBlock(t, main, accountNameById, kind, fifoCtx, swapInfo, viewScope
     });
     head.appendChild(what);
   }
-  // Phone action cluster (▾ ✎ 🗑): the wrapper keeps the three together when
+  // Phone action cluster (▾ ✎ ⧉ 🗑): the wrapper keeps them together when
   // they wrap to the next line, so the ▾ can sit immediately left of ✎ without
   // ever leaving a lone trash behind. Desktop ignores the wrapper box
   // (display:contents) and hides the ▾, so its head layout is untouched.
@@ -215,6 +215,7 @@ function tradeBlock(t, main, accountNameById, kind, fifoCtx, swapInfo, viewScope
   edit.setAttribute('aria-label', 'Edit record ' + String(t.symbol || '') + ' ' + fmtDateDmy(t.date || ''));
   edit.addEventListener('click', function () { openEditTrade(edit.getAttribute('data-edit')); });
   actions.appendChild(edit);
+  if (canDuplicateTrade(t, isSwap ? swap : null)) actions.appendChild(duplicateTradeButton(t));
   var del = document.createElement('button');
   del.type = 'button';
   del.className = 'quiet danger trade-del';

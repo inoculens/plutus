@@ -14,7 +14,7 @@ function attUiSync() {
     var label = '';
     var removed = !pendingAttachFile && pendingAttachRemove;
     if (pendingAttachFile) label = 'New file: ' + pendingAttachFile.name;
-    else if (removed) label = '✓ Removed — press "Save changes" to confirm.';
+    else if (removed) label = editingTradeId ? '✓ Removed — press "Save changes" to confirm.' : '✓ Removed — the new record is saved without it.';
     else if (currentAttachMeta) label = 'Attached: ' + currentAttachMeta.name;
     if (cur) {
       cur.textContent = label;
@@ -61,6 +61,14 @@ function attResolveForSave(cb) {
     // The blob is released by saveState() once the record is saved without it
     // (and only if no other record still uses the same file).
     cb(null, null);
+    return;
+  }
+  if (currentAttachMeta && !editingTradeId) {
+    // A duplicated record shares the original's file (blobs are addressed by
+    // content). The file is released with its last record, so it only counts
+    // while a stored record still holds it.
+    if (!attHashesOfState(peekState())[currentAttachMeta.hash]) { cb('The attached file is no longer stored — remove it or attach it again.'); return; }
+    cb(null, currentAttachMeta);
     return;
   }
   cb(null, 'keep');

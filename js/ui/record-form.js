@@ -552,6 +552,8 @@ var editingTradeId = null;
 // To-account row leaks into the next Buy.
 function resetTradeForm() {
   editingTradeId = null;
+  // A duplicate tx ID confirmed in an earlier, abandoned form asks again here.
+  txidDupBypassSig = '';
   var sideReset = document.getElementById('t-side');
   if (sideReset) sideReset.disabled = false;
   // A fresh form also starts a fresh Lightning channel panel (no edit left
@@ -638,11 +640,17 @@ function openPrefillTrade(accountId, lockIt, presetType) {
   return target;
 }
 
-function openEditTrade(tradeId) {
+function openEditTrade(tradeId) { openStoredTrade(tradeId, false); }
+
+// Opens the form filled from a stored record. asCopy: the values start a new
+// record (js/ui/record-duplicate.js) instead of editing the stored one, so
+// the form saves through the Add record path.
+function openStoredTrade(tradeId, asCopy) {
   var st = loadState();
   var tr = null;
   (st.trades || []).forEach(function (t) { if (t && t.id === tradeId) tr = t; });
   if (!tr) return;
+  if (asCopy && (tr.channel || tr.lnGroup)) return; // events of a channel / node, never copied
   // A Lightning channel record is edited as its channel event.
   if (tr.channel && openChannelEditForRecord(tr)) return;
   // A routing / rebalancing share is edited as its whole node entry.
@@ -651,7 +659,8 @@ function openEditTrade(tradeId) {
   var accounts = Array.isArray(st.accounts) ? st.accounts : [];
   if (!accounts.length) return;
   buildTradeForm();
-  editingTradeId = tradeId;
+  if (asCopy) resetTradeForm();
+  editingTradeId = asCopy ? null : tradeId;
   var swapPair = null;
   try { swapPair = swapPairForTrade(st, tr); } catch (e) { swapPair = null; }
   var srcTr = swapPair ? swapPair.sell : tr;
@@ -703,7 +712,7 @@ function openEditTrade(tradeId) {
     sideSel.value = tt;
     // One swap is one record: the pair is edited together, never as a buy
     // or a sell leg in isolation.
-    sideSel.disabled = !!swapPair;
+    sideSel.disabled = !!swapPair && !asCopy;
   }
   syncLockedSymbol();
   syncTradeTypeUI();
@@ -743,7 +752,8 @@ function openEditTrade(tradeId) {
   } catch (e) { /* ignore */ }
   uiSetVal('t-date', fmtDateDmy(srcTr.date || todayStr()));
   uiSetVal('t-fee', srcTr.fee !== undefined && srcTr.fee !== null ? String(srcTr.fee) : '');
-  uiSetVal('t-note', swapPair ? swapNoteClean(srcTr.note || (dstTr && dstTr.note)) : (tr.note || ''));
+  var noteText = swapPair ? swapNoteClean(srcTr.note || (dstTr && dstTr.note)) : (tr.note || '');
+  uiSetVal('t-note', asCopy ? duplicateNote(tr, noteText) : noteText);
   uiSetVal('t-ledger', (srcTr.ledger === undefined || srcTr.ledger === null) ? '' : String(srcTr.ledger));
   uiSetVal('t-ledger-label', (srcTr.ledgerLabel === undefined || srcTr.ledgerLabel === null) ? '' : String(srcTr.ledgerLabel));
   var srcTxText = srcTr.txid !== undefined && srcTr.txid !== null ? String(srcTr.txid) : '';
@@ -877,7 +887,7 @@ function openEditTrade(tradeId) {
     var frMan = frozenExecOf(pxTr);
     if (frMan && String(frMan.source).toLowerCase() === 'manual') {
       manualPx = String(frMan.price);
-    } else {
+    } else if (!asCopy) { // a new record never freezes the global override as its own price
       var ovMan = priceOverrideEntry(pxTr.symbol, PRICE_KIND_BY_ACCOUNT[pxTr.accountId]);
       if (ovMan !== null) manualPx = String(ovMan.price);
     }
@@ -892,9 +902,9 @@ function openEditTrade(tradeId) {
   } catch (e) { /* ignore */ }
   try { syncTransferFeePreview(); } catch (e) { /* ignore */ }
   var submitBtn2 = document.getElementById('t-submit');
-  if (submitBtn2) { setTradeSubmitBusy(submitBtn2, false, 'Save changes'); }
+  if (submitBtn2) { setTradeSubmitBusy(submitBtn2, false, asCopy ? 'Add record' : 'Save changes'); }
   var titleEl2 = document.getElementById('trade-dialog-title');
-  if (titleEl2) titleEl2.textContent = swapPair ? 'Edit swap' : 'Edit record';
+  if (titleEl2) titleEl2.textContent = (asCopy ? 'Duplicate ' : 'Edit ') + (swapPair ? 'swap' : 'record');
   tradeFormError(null);
   attReset(swapPair ? (swapPair.sell.attachment || swapPair.buy.attachment) : tr.attachment);
   openDialog('trade-dialog');

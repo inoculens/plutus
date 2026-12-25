@@ -466,14 +466,14 @@ function syncInfoDots() {
   } catch (e) { /* ignore */ }
 }
 
-// The now-worth / pair pills cap short of the pinned ▾ ✎ 🗑 corner only while
+// The now-worth / pair pills cap short of the pinned ▾ ✎ ⧉ 🗑 corner only while
 // they share the head's FIRST line with the buttons; once such a pill wraps
 // below, the corner is free and the pill must run the full width. Pure CSS
 // cannot see a flex wrap, so a measurement pass tags the dropped pills — the
 // same render + resize rhythm as syncInfoDots. The 2px floor swallows the
 // subpixel rounding of near-fit lines.
 //
-// The per-pill `100% - 7rem` cap reserves the corner from the head's edge,
+// The per-pill `100% - 9.25rem` cap reserves the corner from the head's edge,
 // but a second or third pill on the first line already starts past that
 // reservation — on some devices such pills used their whole cap yet still
 // slid UNDER the trio (record-length dependent, hence "some records"). The
@@ -527,6 +527,13 @@ function syncTradeHeadRows() {
         try { pills[k].style.marginTop = ''; } catch (e) { /* ignore */ }
         try { pills[k].style.marginRight = ''; } catch (e) { /* ignore */ }
       }
+      // Left to right as shown, not in DOM order: the record # comes before the
+      // type pill in the DOM but after it on screen. Judged first, it would get
+      // a margin of its own and then not fit beside the type pill, one row
+      // taller for nothing.
+      pills = Array.prototype.slice.call(pills).sort(function (a, b) {
+        return ((a.offsetTop || 0) - (b.offsetTop || 0)) || ((a.offsetLeft || 0) - (b.offsetLeft || 0));
+      });
       var firstTop = when.offsetTop;
       for (var j = 0; j < pills.length; j++) {
         var pill = pills[j];

@@ -115,6 +115,24 @@
 
 .section-actions { display: flex; align-items: center; gap: 0.45rem; }
 
+/* Home Accounts header: title, then the picked count + Action on the left;
+   search, Select / Filter / + Account packed right by the search's auto
+   margin. The gap between the two sides is the search field's room, and
+   picking accounts never moves the controls on the right. */
+.section-head.accounts-head { justify-content: flex-start; column-gap: 0.45rem; }
+.accounts-picks { margin-left: 0.55rem; }
+/* The card box only groups the cards for repaints: they stay items of the
+   #accounts grid. */
+.account-list { display: contents; }
+/* Phones: the search ends the title's row, where it opens leftwards up to the
+   title; the buttons keep their full-width row below, under the count and
+   Action while accounts are picked. */
+@media (max-width: 720px) {
+  .section-head.accounts-head { flex-direction: row; align-items: center; }
+  .accounts-head > .section-actions { flex: 1 1 100%; order: 1; }
+  .accounts-head > .accounts-picks { margin-left: 0; }
+}
+
 /* Section actions are compact pills, not full buttons */
 .section-actions > button,
 .section-head > button,

@@ -49,6 +49,10 @@ function syncSelectionUI() {
     Array.prototype.forEach.call(document.querySelectorAll('[data-action-wrap]'), function (awrap) {
       awrap.hidden = !(selectionMode && n > 0);
     });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-account-picks]'), function (picks) {
+      picks.hidden = !(selectionMode && n > 0);
+    });
+    syncAccountSearch(); // an open search field gives the count and Action their room
   } catch (e) { /* ignore */ }
 }
 

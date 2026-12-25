@@ -166,6 +166,7 @@ function route() {
   // Open record-search fields size to the header they just landed in, and a
   // field that had focus before the rebuild gets it (and its caret) back.
   try { syncTradeSearch(); } catch (e) { /* ignore */ }
+  syncAccountSearch();
   syncTradeFab();
   try { syncSelectTab(); } catch (e) { /* ignore */ }
   paintScrollRestore(scrollNote);

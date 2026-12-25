@@ -1,14 +1,17 @@
-/* Record search (account Trades header, left of Filter). Closed: a round
+/* Search field, shared by the record search (account Trades header, left of
+   Filter) and the account search (home Accounts header, left of Select; its
+   header is laid out in css/accounts.css). Closed: a round
    magnifier the size of the header pills. Open: the same pill slides out
    leftwards into a field (the magnifier rides its left edge), drawn over
    the header so Filter / + Ledger / + Record never move. Its in-flow slot
-   stays one circle wide; js/ui/record-search.js sets --trade-search-w to
+   stays one circle wide; js/ui/search-field.js sets --trade-search-w to
    the room on the left (capped), or flips it to open rightwards when the
    slot wrapped to the start of a row. Transitions run only on a toggle
    (.is-anim), never when a repaint rebuilds an already-open field. Where
    one header row leaves too little room on the left, the magnifier moves
    onto a top row of its own (.search-top, css/accounts.css). */
 
+#accounts .section-head .trade-search,
 #account-detail .section-head .trade-search {
   position: relative;
   flex: 0 0 auto;

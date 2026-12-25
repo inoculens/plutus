@@ -35,11 +35,10 @@ function acctDragCardEl(id) {
   }
 }
 
+// The cards of the home list across its pages, exactly as they are paged
+// there (asset filter and account search applied, folded accounts left out).
 function visibleAccountIds(st) {
-  var f = selectedTickers(st);
-  return (st.accounts || []).filter(function (a) {
-    return f === null || f.indexOf(String(a.ticker).toUpperCase()) !== -1;
-  }).map(function (a) { return a.id; });
+  return filterAccountsBySearch(st, homeAccounts(st), accountSearchQuery).map(function (a) { return a.id; });
 }
 
 function pagerTargetPage(btn) {

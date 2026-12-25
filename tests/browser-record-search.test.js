@@ -68,8 +68,8 @@ const state = JSON.stringify({
     return listed(page);
   };
   const info = (page) => page.evaluate(() => {
-    const w = document.querySelector('.trade-search');
-    const box = w.querySelector('.trade-search-box').getBoundingClientRect();
+    const w = document.querySelector('#account-detail .trade-search');
+    const box = w.querySelector('#account-detail .trade-search-box').getBoundingClientRect();
     const f = document.querySelector('.trades-head [data-filter-btn]').getBoundingClientRect();
     return {
       cls: w.className, boxW: box.width, boxRight: box.right, filterLeft: f.left,
@@ -88,7 +88,7 @@ const state = JSON.stringify({
   assert.equal(s.selectBeforeSearch, true, 'Select stays left of the magnifier');
   assert.ok(!/is-open/.test(s.cls) && s.boxW < 40, 'closed: a round icon button');
   const filterLeft = s.filterLeft;
-  await page.click('.trade-search-btn');
+  await page.click('#account-detail .trade-search-btn');
   await page.waitForTimeout(450);
   s = await info(page);
   assert.ok(/is-open/.test(s.cls) && s.boxW > 200, 'open: slides out into a field');
@@ -128,7 +128,7 @@ const state = JSON.stringify({
 
   // A query survives navigation inside the page (pager) and the desktop
   // field stays open while it filters.
-  await page.click('.trade-search-btn');
+  await page.click('#account-detail .trade-search-btn');
   await page.keyboard.type('sell');
   await page.waitForTimeout(300);
   await page.mouse.click(5, 880);
@@ -180,7 +180,7 @@ const state = JSON.stringify({
 
   // --- Phone ---
   const phone = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  await phone.click('.trade-search-btn');
+  await phone.click('#account-detail .trade-search-btn');
   await phone.waitForTimeout(450);
   s = await info(phone);
   const headLeft = await phone.evaluate(() => document.querySelector('.trades-head').getBoundingClientRect().left);
@@ -190,7 +190,7 @@ const state = JSON.stringify({
   const rows = await phone.evaluate(() => {
     const t = document.querySelector('.trades-head [data-trade-select-btn]').getBoundingClientRect();
     const f = document.querySelector('.trades-head [data-filter-btn]').getBoundingClientRect();
-    const b = document.querySelector('.trade-search-box').getBoundingClientRect();
+    const b = document.querySelector('#account-detail .trade-search-box').getBoundingClientRect();
     return { stacked: document.querySelector('.trades-head').classList.contains('search-top'), sameRow: Math.abs((t.top + t.bottom) - (f.top + f.bottom)) < 2, searchAbove: b.bottom <= f.top };
   });
   assert.deepEqual(rows, { stacked: true, sameRow: true, searchAbove: true }, 'phone: the search has its own top row; title + Select share the row with Filter / + Ledger');
@@ -207,7 +207,7 @@ const state = JSON.stringify({
   // --- Narrow desktop: the field must never open rightwards over Filter.
   // One row when it leaves the field room on the left, else stacked.
   const narrow = await open({ viewport: { width: 721, height: 900 } });
-  await narrow.click('.trade-search-btn');
+  await narrow.click('#account-detail .trade-search-btn');
   await narrow.waitForTimeout(450);
   s = await info(narrow);
   assert.ok(/is-open/.test(s.cls) && !/opens-right/.test(s.cls) && s.boxW >= 190 && s.boxRight <= s.filterLeft, 'narrow desktop: the field opens leftwards, wide, Filter visible');

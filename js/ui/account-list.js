@@ -318,6 +318,17 @@ function accountCardEl(st, acc, rows, dtrades, main, withSelect, scopeIds, share
   return card;
 }
 
+// Accounts with a card on home under the asset filter, in list order.
+// Grouped sub-accounts and Lightning wallets never get one: their figures
+// and rows fold into the main / on-chain parent, so every trade counts
+// exactly once in cards and totals.
+function homeAccounts(st) {
+  var filter = selectedTickers(st);
+  return ((st && st.accounts) || []).filter(function (a) {
+    return (filter === null || filter.indexOf(String(a.ticker).toUpperCase()) !== -1) && !isFoldedAway(st, a.id);
+  });
+}
+
 function renderAccounts(st) {
   var host = document.getElementById('accounts');
   if (!host) return;
@@ -325,14 +336,8 @@ function renderAccounts(st) {
   var main = st.settings.mainCurrency;
   var accounts = Array.isArray(st.accounts) ? st.accounts : [];
   // View filter: only the selected assets render (cards + totals).
-  // Grouped sub-accounts and Lightning wallets never render on home: their
-  // figures and rows fold into the main / on-chain parent, so every trade
-  // counts exactly once in cards and totals.
   var filter = selectedTickers(st);
-  var visibleAccounts = (filter === null
-    ? accounts
-    : accounts.filter(function (a) { return filter.indexOf(String(a.ticker).toUpperCase()) !== -1; }))
-    .filter(function (a) { return !isFoldedAway(st, a.id); });
+  var visibleAccounts = homeAccounts(st);
   // Display conversion: native amounts stay in stone; everything shown is
   // converted into the CURRENT main at historical ECB rates (cached).
   var dtrades = convertTrades(st.trades, main);
@@ -382,14 +387,12 @@ function renderAccounts(st) {
     rows.forEach(function (r) { grandRows.push(r); });
   });
   var availTotal = renderSummaryCards(st, grandRows, dtrades, visibleAccounts.length, visibleAccounts);
-  // Paged cards, global totals: only the current page renders, while hero,
-  // summary and counts always cover every visible account.
   var rowsById = {};
   visibleAccounts.forEach(function (acc, vi) { rowsById[acc.id] = perAcctRows[vi]; });
-  var pageCount = Math.max(1, Math.ceil(visibleAccounts.length / ACCOUNT_PAGE_SIZE));
-  if (accountPage > pageCount - 1) accountPage = pageCount - 1;
-  if (accountPage < 0) accountPage = 0;
-  var pageAccounts = visibleAccounts.slice(accountPage * ACCOUNT_PAGE_SIZE, accountPage * ACCOUNT_PAGE_SIZE + ACCOUNT_PAGE_SIZE);
+  // A focused account search is rebuilt below: focus and caret come back
+  // after the paint (syncAccountSearch).
+  captureAccountSearchFocus(host);
+  accountSearchRepaint = null;
   host.innerHTML = '';
   var landing = document.getElementById('landing');
   var hero = document.getElementById('hero');
@@ -409,6 +412,7 @@ function renderAccounts(st) {
   document.body.classList.toggle('is-empty', emptyState);
   document.body.classList.toggle('has-no-trades', noTrades);
   if (emptyState) {
+    clearAccountSearch();
     wireLanding();
     return;
   }
@@ -416,24 +420,31 @@ function renderAccounts(st) {
     host.appendChild(buildGuidePanel());
   }
   var headRow = document.createElement('div');
-  headRow.className = 'section-head';
+  headRow.className = 'section-head accounts-head';
   var h2 = document.createElement('h2');
   h2.textContent = 'Accounts';
   h2.className = 'section-title';
   headRow.appendChild(h2);
+  // Header order: title, picked count + Action, search, Select / Filter /
+  // + Account. What selection adds sits before the search, so picking
+  // accounts never moves the magnifier or the buttons after it.
+  var picks = document.createElement('div');
+  picks.className = 'section-actions accounts-picks';
+  picks.setAttribute('data-account-picks', '1');
   var actions = document.createElement('div');
   actions.className = 'section-actions';
   var tickers = accountTickers(accounts);
   var effective = filter === null ? tickers : filter;
   var nSel = selectedCount();
+  picks.hidden = !(selectionMode && nSel > 0);
   if (selectionMode) {
     var countEl = document.createElement('span');
     countEl.className = 'muted select-count';
     countEl.setAttribute('data-select-count', '1');
     countEl.textContent = nSel + ' selected';
     countEl.hidden = nSel === 0;
-    actions.appendChild(countEl);
-    actions.appendChild(buildAccountAction());
+    picks.appendChild(countEl);
+    picks.appendChild(buildAccountAction());
   }
   var selectBtn = document.createElement('button');
   selectBtn.type = 'button';
@@ -455,6 +466,8 @@ function renderAccounts(st) {
   addBtn.setAttribute('aria-label', 'Create account');
   addBtn.addEventListener('click', function () { openAccountDialog(); });
   actions.appendChild(addBtn);
+  headRow.appendChild(picks);
+  headRow.appendChild(buildAccountSearch());
   headRow.appendChild(actions);
   host.appendChild(headRow);
   if (!visibleAccounts.length) {
@@ -468,10 +481,35 @@ function renderAccounts(st) {
     restoreAccountFilterFocus();
     return;
   }
-  pageAccounts.forEach(function (acc) {
-    host.appendChild(accountCardEl(st, acc, rowsById[acc.id] || [], dtrades, main, true, [acc.id].concat(foldMembers(st, acc.id).map(function (m) { return m.id; })), availTotal));
-  });
-  if (pageCount > 1) host.appendChild(buildAccountPager(pageCount, accountPage));
+  // The cards and their pager live in their own box, so the account search
+  // repaints just them while the reader types. Paged cards, global totals:
+  // only the current page of the matching accounts renders, while hero,
+  // summary and counts always cover every visible account.
+  var listHost = document.createElement('div');
+  listHost.className = 'account-list';
+  host.appendChild(listHost);
+  var paintAccountList = function () {
+    listHost.innerHTML = '';
+    var listed = filterAccountsBySearch(st, visibleAccounts, accountSearchQuery);
+    if (!listed.length) {
+      var noMatch = document.createElement('p');
+      noMatch.className = 'muted';
+      noMatch.setAttribute('role', 'status');
+      noMatch.textContent = accountSearchEmptyText(filter !== null);
+      listHost.appendChild(noMatch);
+      return;
+    }
+    var pageCount = Math.max(1, Math.ceil(listed.length / ACCOUNT_PAGE_SIZE));
+    if (accountPage > pageCount - 1) accountPage = pageCount - 1;
+    if (accountPage < 0) accountPage = 0;
+    var pageStart = accountPage * ACCOUNT_PAGE_SIZE;
+    listed.slice(pageStart, pageStart + ACCOUNT_PAGE_SIZE).forEach(function (acc) {
+      listHost.appendChild(accountCardEl(st, acc, rowsById[acc.id] || [], dtrades, main, true, [acc.id].concat(foldMembers(st, acc.id).map(function (m) { return m.id; })), availTotal));
+    });
+    if (pageCount > 1) listHost.appendChild(buildAccountPager(pageCount, accountPage));
+  };
+  paintAccountList();
+  accountSearchRepaint = paintAccountList;
   restoreAccountFilterFocus();
 }
 

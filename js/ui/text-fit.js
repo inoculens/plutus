@@ -19,6 +19,12 @@ function isVisuallyCut(el, stopAt, outer) {
   try {
     var rect = el.getBoundingClientRect();
     if (!(rect.width > 0)) return false;
+    // Text that may wrap is never cut for being longer than its line: only
+    // when its own box hides some of it.
+    var own = window.getComputedStyle(el);
+    if (/^(normal|pre-wrap|pre-line|break-spaces)$/.test(own.whiteSpace)) {
+      return el.scrollWidth > el.clientWidth + 2 || (own.overflowY !== 'visible' && el.scrollHeight > el.clientHeight + 2);
+    }
     var left = rect.left, right = rect.right;
     var end = (stopAt && outer) ? stopAt.parentElement : null;
     for (var node = el; node && node.nodeType === 1 && node !== end; node = node.parentElement) {

@@ -72,6 +72,18 @@ function measure() {
     const minW = e.matches('.history-periods button, .history-range-thumb') ? 23 : (e.matches('.trade-more, .tx-copy, .tx-dup-mark') ? 16 : 36);
     if (h < 36 || w < minW) small.push(w + 'x' + h + ' ' + name);
   });
+  // An icon sits in the middle of its button, and nothing hangs out of it: a
+  // stronger rule elsewhere (padding, usually) can push it aside.
+  scope.querySelectorAll('button').forEach(b => {
+    if (!b.checkVisibility() || !b.children.length) return;
+    const r = b.getBoundingClientRect(), name = b.className + ' "' + (b.getAttribute('aria-label') || b.textContent).slice(0, 24) + '"';
+    Array.from(b.children).filter(k => k.getClientRects().length && !k.matches('.notif-count')).forEach(k => {
+      const q = k.getBoundingClientRect();
+      if (q.left < r.left - 1 || q.right > r.right + 1 || q.top < r.top - 1 || q.bottom > r.bottom + 1) small.push('content outside: ' + name);
+    });
+    const icon = b.textContent.trim() === '' && b.querySelector('svg'), q = icon && icon.getBoundingClientRect();
+    if (q && (Math.abs(q.left + q.right - r.left - r.right) > 2 || Math.abs(q.top + q.bottom - r.top - r.bottom) > 3)) small.push('icon off centre: ' + name);
+  });
   window.scrollTo(0, 0);
   // A card's name and amount are never cut, and its actions stand below them.
   document.querySelectorAll('.debt-position-card').forEach(c => {

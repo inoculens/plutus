@@ -186,7 +186,9 @@
   .trade-fig-sub { grid-row: 2; display: flex; gap: 0.4rem; color: var(--muted); font-size: 0.82rem; }
   .trade-fig-sub > :not(.trade-pct) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .trade-pct { flex: none; font-weight: 600; }
-  .trade-more {
+  /* The whole head is the button, so the arrow never gets a box of its own
+     (button.trade-more: as strong as button.quiet, css/buttons.css). */
+  button.trade-more {
     display: grid;
     place-items: center;
     grid-row: 1 / span 2;
@@ -198,7 +200,7 @@
     border: 0;
     color: var(--muted-2);
   }
-  .trade-more:hover { border: 0; background: none; }
+  button.trade-more:hover, button.trade-more:active { border: 0; background: none; color: var(--muted); transform: none; }
   .trade-more svg { transition: transform 0.2s var(--ease); }
   .is-open .trade-more svg { transform: rotate(180deg); }
   .is-wide-sub > .trade-sub > .trade-about { display: block; }
@@ -235,7 +237,8 @@
   }
   .trade-block .trade-facts > .stat-row:last-child { border-bottom: 0; }
   .trade-block .trade-facts .stat-label { flex: none; max-width: 50%; font-size: 0.85rem; white-space: normal; }
-  .trade-block .trade-facts .stat-val {
+  .trade-block .trade-facts .stat-val,
+  .trade-block .trade-facts > .stat-row[data-label] .stat-val {
     flex: 0 1 auto;
     max-width: none;
     text-align: right;
@@ -244,6 +247,9 @@
     overflow: visible;
     overflow-wrap: anywhere;
   }
+  /* A note is prose: under its label, over the full width. */
+  .trade-block .trade-facts > .stat-row[data-label="Note"] { flex-direction: column; align-items: stretch; gap: 0.2rem; }
+  .trade-block .trade-facts > .stat-row[data-label="Note"] .stat-val { text-align: left; white-space: pre-line; font-family: var(--font-ui); font-weight: 400; line-height: 1.45; }
   /* Small signs, thumb-sized to press. */
   .trade-block .trade-facts .tx-copy { margin: -0.8rem 0; padding: 0.8rem 0.6rem; }
   .trade-block .trade-facts .tx-dup-mark { position: relative; margin-left: 0; }

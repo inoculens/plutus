@@ -324,11 +324,22 @@ const state = JSON.stringify({
   assert.deepEqual(sizes.map(x => x[0]), ['Edit', 'Duplicate', 'Delete']);
   assert.ok(sizes.every(x => x[1] >= 44 && x[2]), 'thumb-sized buttons: ' + JSON.stringify(sizes));
   // Every card, opened: nothing is cut, neither by the box nor by the digits.
+  // Long values included: a note, a digit-heavy amount, several recipients.
+  await page.evaluate(() => {
+    const st = loadState(), t = (id) => st.trades.find(x => x.id === id);
+    t('sellall').note = 'A long note that goes on for a while. '.repeat(8).trim();
+    t('hash').total = 123456789.12;
+    t('move').outputs[1].label = 'A recipient with a very long name indeed';
+    saveState(st);
+    render();
+  });
   const cut = await page.evaluate(() => {
     document.querySelectorAll('.trade-block').forEach(c => setTradeCardOpen(c, true));
     syncTradeFactsFit();
     const bad = [];
     document.querySelectorAll('.trade-facts .stat-val').forEach(v => {
+      const dot = v.closest('.stat-row').querySelector('.info-dot');
+      if (dot && dot.getClientRects().length) bad.push('needless i: ' + v.closest('.stat-row').getAttribute('data-label'));
       if (v.scrollWidth > v.clientWidth + 1 || v.getAttribute('data-fit-cut') === '1') bad.push(v.closest('.trade-block').getAttribute('data-trade') + ': ' + v.textContent);
     });
     document.querySelectorAll('.trade-block:not([data-trade="plain"])').forEach(c => setTradeCardOpen(c, false));
@@ -340,6 +351,10 @@ const state = JSON.stringify({
   assert.equal(await shown('.trade-facts'), true, 'a tap on the facts keeps it open');
   await page.click(plainCard + ' .trade-title');
   assert.equal(await shown('.trade-facts'), false, 'a tap on the head closes it');
+  // The arrow never shows a box of its own, however it is touched.
+  await page.hover(plainCard + ' .trade-more');
+  await page.waitForTimeout(250);
+  assert.equal(await page.$eval(plainCard + ' .trade-more', e => getComputedStyle(e).backgroundColor), 'rgba(0, 0, 0, 0)');
   await page.focus(plainCard + ' .trade-more');
   await page.keyboard.press('Enter');
   assert.equal(await shown('.trade-facts'), true, 'the arrow works from the keyboard');

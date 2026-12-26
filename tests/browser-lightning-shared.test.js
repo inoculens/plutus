@@ -188,6 +188,7 @@ const TX = 'ab'.repeat(32), TX2 = 'cd'.repeat(32), TX3 = 'ef'.repeat(32);
   // Editing the close (shared: the rows come back as saved).
   const closeRec = st.trades.find(t => t.channel && t.channel.action === 'close' && t.channel.walletId === WV.id);
   await go('/account/' + WV.id);
+  await page.click('[data-trade="' + closeRec.id + '"] .trade-title'); // a phone card opens first
   await page.click('[data-edit="' + closeRec.id + '"]');
   assert.match(await page.textContent('#trade-dialog-title'), /Edit channel close/);
   assert.equal(await page.inputValue('[data-wallet="' + WV.id + '"] .ln-line-arrives'), '398600');
@@ -223,6 +224,7 @@ const TX = 'ab'.repeat(32), TX2 = 'cd'.repeat(32), TX3 = 'ef'.repeat(32);
   assert.deepEqual(routing.map(t => [t.type, t.accountId, t.qty]), [['income', WS.id, 0.000005], ['income', WV.id, 0.000003]]);
   // Edit the entry through one share's record card: manual split.
   await go('/account/' + WV.id);
+  await page.click('[data-trade="' + routing[1].id + '"] .trade-title');
   await page.click('[data-edit="' + routing[1].id + '"]');
   assert.match(await page.textContent('#trade-dialog-title'), /Edit routing entry/);
   assert.equal(await page.inputValue('[data-wallet="' + WV.id + '"] .ln-line-amt'), '300');

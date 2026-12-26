@@ -21,5 +21,4 @@
 .debt-net-summary.debt-net-summary-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 520px) {
   .debt-net-summary.debt-net-summary-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 0.55rem; }
-  .stake-reward-actions { flex-direction: column; align-items: stretch; }
 }

@@ -599,18 +599,24 @@ function buildDebtPositionsSection(st, account, members, host, stats, financial)
   title.textContent = 'Debt positions';
   summary.appendChild(title);
   var totalCount = scope.reduce(function (count, owner) { return count + accountDebtPositions(owner).length; }, 0);
+  // An archived wallet adds nothing: with no figures and no debts there is no
+  // panel to show.
+  var archived = isArchivedLightningWallet(account);
+  if (archived && !totalCount && !section.childNodes.length) return null;
   var count = document.createElement('span');
   count.className = 'debt-position-count';
   count.textContent = String(totalCount);
   summary.appendChild(count);
   details.appendChild(summary);
-  var add = document.createElement('button');
-  add.type = 'button';
-  add.className = 'ghost';
-  add.textContent = '+ Position';
-  add.setAttribute('aria-label', 'Add debt position to ' + account.name);
-  add.addEventListener('click', function () { openDebtPositionDialog(account.id, null); });
-  header.appendChild(add);
+  if (!archived) {
+    var add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'ghost';
+    add.textContent = '+ Position';
+    add.setAttribute('aria-label', 'Add debt position to ' + account.name);
+    add.addEventListener('click', function () { openDebtPositionDialog(account.id, null); });
+    header.appendChild(add);
+  }
   row.appendChild(header);
   section.appendChild(row);
   var body = document.createElement('div');

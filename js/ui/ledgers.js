@@ -454,7 +454,7 @@ function buildAssetLedgers(st, acc, dtrades, main, host) {
   ladd.textContent = '+ Ledger';
   ladd.setAttribute('aria-label', 'Add ledger to ' + acc.name);
   ladd.addEventListener('click', function () { openLedgerDialog(acc.id); });
-  sec.appendChild(ladd);
+  if (!isArchivedLightningWallet(acc)) sec.appendChild(ladd);
   host.appendChild(sec);
   appendLedgerList(host, tree, main, { key: acc.id, chartId: acc.id, scope: ids });
   try { appendLedgerWarn(host, ledgerViolations(st, acc.id)); } catch (e) { /* ignore */ }

@@ -171,17 +171,17 @@ const state = JSON.stringify({
   await page.waitForFunction((n) => !tradeSubmitBusy && loadState().trades.length === n + 1, n1, { timeout: 20000 });
   assert.equal(await page.evaluate(() => document.getElementById('txdup-dialog').open), false);
 
-  // --- Phone layout: the pill sits in the head without breaking it ---
+  // --- Phone layout: the warning sits in the head without breaking it ---
   await page.evaluate(() => { const s = loadState(); s.trades.forEach(t => { delete t.txidDupOk; }); saveState(s); });
   await page.setViewportSize({ width: 390, height: 844 });
   await cards('ada1');
   const geo = await page.evaluate(() => {
     const b = document.querySelector('[data-trade="a1"]');
     const pill = b.querySelector('.trade-dup').getBoundingClientRect();
-    const acts = b.querySelector('.trade-actions').getBoundingClientRect();
+    const acts = b.querySelector('.trade-fig-sub').getBoundingClientRect();
     return { overlap: !(pill.right <= acts.left || pill.top >= acts.bottom || pill.bottom <= acts.top), scroll: document.documentElement.scrollWidth > innerWidth };
   });
-  assert.equal(geo.overlap, false, 'pill never slides under the ▾ ✎ 🗑 corner');
+  assert.equal(geo.overlap, false, 'the warning never touches the figures');
   assert.equal(geo.scroll, false, 'no horizontal scroll');
   await shot('4-phone');
 

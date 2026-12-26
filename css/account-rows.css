@@ -77,8 +77,7 @@
   transition: opacity 0.2s ease;
 }
 
-.account-card:hover .drag-handle,
-.trade-block:hover .drag-handle { opacity: 0.9; }
+.account-card:hover .drag-handle { opacity: 0.9; }
 .drag-handle:hover { opacity: 1 !important; }
 .drag-handle:active { cursor: grabbing; }
 

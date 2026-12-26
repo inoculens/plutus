@@ -160,9 +160,6 @@ function route() {
   // Route rebuilds rows (fresh ⓘ dots start visible): gate them now, so hash
   // navigation never flashes dots that have nothing to show.
   try { syncInfoDots(); } catch (e) { /* ignore */ }
-  // The pinned-corner caps lift for pills that wrapped under the buttons:
-  // needs a fresh measurement after every layout change.
-  try { syncTradeHeadRows(); } catch (e) { /* ignore */ }
   // Open record-search fields size to the header they just landed in, and a
   // field that had focus before the rebuild gets it (and its caret) back.
   try { syncTradeSearch(); } catch (e) { /* ignore */ }
@@ -173,6 +170,7 @@ function route() {
 }
 
 // Trade entry lives inside accounts only; first-run onboarding keeps its own CTA.
+// An archived Lightning wallet takes no new records until it is restored.
 function syncTradeFab() {
   var st = null;
   try {
@@ -193,7 +191,8 @@ function syncTradeFab() {
   } catch (e) {
     id = null;
   }
-  var inAccount = !!id && !!accountById(st, id);
+  var acc = id ? accountById(st, id) : null;
+  var inAccount = !!acc && !isArchivedLightningWallet(acc);
   var hasAccts = Array.isArray(st.accounts) && st.accounts.length > 0;
   var hasTrades = Array.isArray(st.trades) && st.trades.length > 0;
   var fab = document.getElementById('fab-trade');

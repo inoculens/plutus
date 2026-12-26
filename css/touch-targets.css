@@ -1,0 +1,68 @@
+/* Phones: nothing smaller than a thumb. Controls that have the room are at
+   least --tap tall; signs and tight header controls keep their look and get an
+   invisible area around them that answers the tap (::after). Loaded last: a
+   size set here wins over the control's own file. */
+@media (max-width: 720px) {
+  :root { --tap: 2.5rem; }
+
+  /* Pills over the lists, dialogs' small buttons, notices. */
+  .section-actions > button,
+  .section-head > button,
+  .filter-wrap > button,
+  .trade-select-face > button,
+  .trade-action-face > button[data-trade-action-btn],
+  .per-page select,
+  .filter-section-btn,
+  .debt-position-update,
+  .debt-position-delete,
+  .debt-snapshot-actions button,
+  .stake-type-toggle button,
+  .ln-action-toggle button,
+  .history-custom-picker > summary,
+  .history-custom input,
+  .notif-more,
+  #banner-details,
+  .dlg-note button,
+  #o-list li button, #l-list li button { min-height: var(--tap); }
+  .dialog-head [data-close],
+  .notif-x,
+  #banner-close,
+  #settings-alert-close,
+  .t-err-close { min-width: var(--tap); min-height: var(--tap); }
+  label.sync-check,
+  #settings-dialog .set-panels :is(.sync-field-group, .sync-feature-settings, .sync-feature-group) > label.sync-check { min-height: var(--tap); }
+
+  /* The search circle matches the pills beside it. */
+  #accounts .section-head .trade-search,
+  #account-detail .section-head .trade-search { width: var(--tap); height: var(--tap); }
+  .trade-search .trade-search-btn { width: calc(var(--tap) - 2px); }
+
+  /* Pending income / Debt positions: the add button and the ▾ beside it. */
+  .balance-sheet-row > .debt-section-head { right: calc(1rem + var(--tap) + 0.45rem); }
+  .balance-sheet-row > .debt-section-head > button { min-height: var(--tap); }
+  .balance-sheet-row .debt-positions-details > summary { min-height: var(--tap); padding-right: 9.2rem; }
+  .balance-sheet-row.stake-rewards-section .debt-positions-details > summary { padding-right: 7.7rem; }
+  .balance-sheet-row .debt-positions-details > summary::before,
+  .balance-sheet-row .debt-positions-details > summary::after { width: var(--tap); height: var(--tap); margin-top: calc(var(--tap) / -2); }
+
+  /* Chart ranges share the whole row, so each is as wide as it can be. */
+  .history-periods { width: 100%; }
+  .history-periods button { flex: 1 0 auto; min-height: var(--tap); }
+
+  /* Footer links. */
+  .foot-link { padding: 0.65rem 0; margin: -0.2rem 0; }
+
+  /* Same look, larger tap area. */
+  .info-pill, .history-load-info-button, .segmented button, #tb-sync, #brand-home { position: relative; }
+  .info-pill::after, .history-load-info-button::after, .segmented button::after, .tb-icons button::after, #brand-home::after, .history-range-thumb::after {
+    content: '';
+    position: absolute;
+  }
+  .info-pill::after, .history-load-info-button::after { inset: -0.7rem; }
+  .segmented button::after { inset: -0.35rem 0; }
+  .tb-icons button::after, #brand-home::after { inset: -0.3rem -0.15rem; }
+  /* The two chart handles reach away from each other, so they stay apart
+     when the range between them is short. */
+  .history-range-start::after { inset: -10px -4px -10px -26px; }
+  .history-range-end::after { inset: -10px -16px -10px -4px; }
+}

@@ -159,20 +159,19 @@ const state = JSON.stringify({
   // Same-fiat transfers stay Transfers.
   assert.equal(await page.evaluate(() => tradeUiType({ type: 'transfer', symbol: 'EUR', qty: 5, accountId: 'eur', outputs: [{ toAccountId: 'eur2', qty: 5 }] })), 'transfer');
 
-  // Phone head: the type pill and the record # never run under the pinned
-  // ▾ ✎ 🗑 corner, and the # sits above the route title.
+  // Phone head: the type and the amount share a line without touching, and
+  // the figure is what the exchange did to the account in view.
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(() => { navTo('eur'); render(); });
     await page.waitForTimeout(400);
     const heads = await page.evaluate(() => Array.from(document.querySelectorAll('#account-detail .trade-head')).map(h => {
-      const r = el => el ? el.getBoundingClientRect() : null;
-      const c = r(h.querySelector('.trade-actions')), side = r(h.querySelector('.side')), id = r(h.querySelector('.trade-id')), what = r(h.querySelector('.trade-what'));
-      const hits = b => !!(b && c && b.right > c.left + 0.5 && b.top < c.bottom - 0.5);
-      return { type: h.querySelector('.side').textContent, sideHits: hits(side), idHits: hits(id), idAbove: !(id && what) || id.bottom <= what.top + 1 };
+      const side = h.querySelector('.side'), fig = h.querySelector('.trade-fig');
+      return { type: side.textContent, fig: fig.textContent, clear: side.getBoundingClientRect().right < fig.getBoundingClientRect().left };
     }));
     assert.ok(heads.length >= 2, 'cards rendered at ' + width);
-    heads.forEach(h => assert.deepEqual([h.sideHits, h.idHits, h.idAbove], [false, false, true], width + 'px ' + h.type));
+    heads.forEach(h => assert.equal(h.clear, true, width + 'px ' + h.type));
+    assert.equal(heads.find(h => h.type === 'Exchange').fig, '−€200.00');
   }
 
   assert.deepEqual(errors, []);

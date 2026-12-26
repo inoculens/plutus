@@ -136,6 +136,9 @@ function buildLendingSettleDialog() {
         if (built.trade) {
           var recordIssue = validateTrade(built.trade, 1e18);
           if (recordIssue) { fail('The record is invalid: ' + recordIssue + '.'); return; }
+          // An archived or closed Lightning wallet takes no later record.
+          var lnIssue = lightningDraftError(state, built.trade, null);
+          if (lnIssue) { fail(lnIssue); return; }
           try {
             var conflict = heldTimelineConflict(state.trades || [], built.trade, null);
             if (conflict) { fail(heldConflictMessage(conflict, [built.trade], state)); return; }

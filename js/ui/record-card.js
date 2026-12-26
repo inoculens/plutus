@@ -14,14 +14,6 @@ function tradeBlock(t, main, accountNameById, kind, fifoCtx, swapInfo, viewScope
     return (satsView && su === 'BTC') ? fmtSats(x) : fmtQty(x, su) + ' ' + su;
   }
   var n = normalizeTrade(t);
-  // The two key numbers per type stay visible on a collapsed phone card
-  // (buy: Paid + Amount; sell: Received + Amount sold; transfer: Moved +
-  // Received; income: Received + Value; expense: Lost + Fiat lost).
-  // Everything else drops down on a tap.
-  function primary(row) {
-    try { row.classList.add('is-primary'); } catch (e) { /* ignore */ }
-    return row;
-  }
   // The Converted row only earns its place when there is something to
   // convert: same-fiat views would just print the native number twice.
   var tCcy = String(t.currency || '').toUpperCase();
@@ -42,9 +34,6 @@ function tradeBlock(t, main, accountNameById, kind, fifoCtx, swapInfo, viewScope
   var swap = (isSwap && swapInfo) ? swapInfo[t.swapId] : null;
   if (isSwap) { try { box.classList.add('is-swap'); } catch (e) { /* ignore */ } }
   var meta = isSwap ? tradeTypeMeta('swap') : tradeTypeMeta(tradeUiType(t) || t.type);
-  var side = document.createElement('span');
-  side.className = 'side ' + meta.cls;
-  side.textContent = meta.label;
   // Drag handle (dice-grip, like account cards): live on every record at all
   // times — no Select trip needed before reordering. It hangs on the CARD
   // itself as a rail along the left edge (dots ride in the rail's vertical
@@ -57,63 +46,53 @@ function tradeBlock(t, main, accountNameById, kind, fifoCtx, swapInfo, viewScope
   grip.title = 'Drag to reorder (same date only)';
   grip.setAttribute('aria-hidden', 'true');
   box.appendChild(grip);
-  var when = document.createElement('span');
-  when.className = 'trade-when muted';
-  when.textContent = fmtDateDmy(t.date || '');
-  head.appendChild(when);
-  // Record ids matter for FIFO lot linkage, so the pill only shows in FIFO
-  // mode — Average cards stay clean. On swaps the type/pair pills sit right
-  // after the date (DOM order below), with the FIFO id following the pair.
-  if (fifoCtx && !isSwap) {
-    var rid = document.createElement('span');
-    rid.className = 'trade-id';
-    rid.textContent = tradeDisplayId(t);
-    rid.title = 'Record ' + tradeDisplayId(t);
-    head.appendChild(rid);
+  // The head is two lines: what happened and how much, then when and what it
+  // was worth (css/record-card.css). On phones it is the whole card until a
+  // tap opens the rest, and it stays as it is then: nothing jumps.
+  function part(cls, text) {
+    var el = document.createElement('span');
+    el.className = cls;
+    if (text !== undefined) el.textContent = text;
+    return el;
   }
-  head.appendChild(side);
+  // Selection checkbox (mirrors account selection).
+  if (tradeSelectionMode) {
+    var cbx = document.createElement('input');
+    cbx.type = 'checkbox';
+    cbx.className = 'card-check';
+    cbx.setAttribute('data-select-check', t.id);
+    cbx.checked = !!selectedTrades[t.id];
+    cbx.setAttribute('aria-label', 'Select ' + String(t.symbol || '') + ' ' + fmtDateDmy(t.date || ''));
+    cbx.addEventListener('click', function (e) { if (e && e.stopPropagation) e.stopPropagation(); });
+    cbx.addEventListener('change', function () { toggleTradeSelect(t.id); });
+    if (cbx.checked) box.classList.add('selected');
+    head.appendChild(cbx);
+  }
+  var mark = part('trade-mark ' + meta.cls);
+  mark.setAttribute('aria-hidden', 'true');
+  mark.innerHTML = recordIcon(recordIconName(isSwap ? 'swap' : (tradeUiType(t) || t.type)), 18);
+  head.appendChild(mark);
+  var title = part('trade-title');
+  title.appendChild(part('side', meta.label));
   if (isSwap && swap) {
     var pairTxt = swapPairText(swap);
     if (pairTxt) {
-      var pairPill = document.createElement('span');
-      pairPill.className = 'trade-pair';
-      pairPill.textContent = pairTxt;
-      pairPill.title = 'Swapped ' + pairTxt;
-      head.appendChild(pairPill);
+      var pair = part('trade-pair', pairTxt);
+      pair.title = 'Swapped ' + pairTxt;
+      title.appendChild(pair);
     }
   }
-  if (fifoCtx && isSwap) {
-    var ridSwap = document.createElement('span');
-    ridSwap.className = 'trade-id';
-    ridSwap.textContent = tradeDisplayId(t);
-    ridSwap.title = 'Record ' + tradeDisplayId(t);
-    head.appendChild(ridSwap);
+  head.appendChild(title);
+  var sub = part('trade-sub');
+  sub.appendChild(part('trade-when', fmtDateDmy(t.date || '')));
+  // Record ids matter for FIFO lot linkage, so the # only shows in FIFO
+  // mode — Average cards stay clean.
+  if (fifoCtx) {
+    var rid = part('trade-id', tradeDisplayId(t));
+    rid.title = 'Record ' + tradeDisplayId(t);
+    sub.appendChild(rid);
   }
-  // "Now worth" fun-fact pill: qty × live price in the current main, with the
-  // P&L percent vs the record's own historic cost. Buys read as held
-  // gain/loss; sells read as saved/missed against the proceeds (see
-  // tradeNowMeta). Buys and sells only; display-only (never stored, never
-  // booked). Hidden while the live price is unknown instead of printing a
-  // fictitious loss.
-  if (t.type === 'buy' || t.type === 'sell' || (t.type === 'expense' && !isCashKind(kind) && isCryptoQtyExpense(t))) {
-    var nowMeta = null;
-    try {
-      var nwSym = String(t.symbol || '').toUpperCase();
-      var lvRaw = (typeof livePrices !== 'undefined' && livePrices) ? livePriceFor(livePrices, nwSym, t.accountId) : null;
-      nowMeta = tradeNowMeta(t, main, lvRaw, kind);
-    } catch (e) { nowMeta = null; }
-    if (nowMeta) {
-      var nowPill = document.createElement('span');
-      nowPill.className = 'trade-now ' + nowMeta.cls;
-      var nowTxt = '';
-      try { nowTxt = tradeNowText(nowMeta.now, main, nowMeta.pct, nowMeta.then, t.type !== 'buy'); } catch (e) { nowTxt = ''; }
-      nowPill.textContent = nowTxt;
-      nowPill.title = nowTxt;
-      nowPill.setAttribute('aria-label', nowTxt);
-      head.appendChild(nowPill);
-    }
-  }
-  // Duplicate tx ID (js/data/tx-duplicates.js): the pill shows while the
+  // Duplicate tx ID (js/data/tx-duplicates.js): the button shows while the
   // warning is on; an ignored group only keeps the quiet Tx-row marker.
   var dupState = null;
   try {
@@ -121,7 +100,7 @@ function tradeBlock(t, main, accountNameById, kind, fifoCtx, swapInfo, viewScope
     dupState = txidDupCardState(dupLegs);
   } catch (e) { dupState = null; }
   if (dupState && dupState.open) {
-    head.appendChild(txidDupPill(dupState));
+    sub.appendChild(txidDupPill(dupState));
     try { box.classList.add('has-dup-tx'); } catch (e) { /* ignore */ }
   }
   var whatTxt = '';
@@ -146,147 +125,100 @@ function tradeBlock(t, main, accountNameById, kind, fifoCtx, swapInfo, viewScope
       }
     } catch (e) { /* ignore */ }
   }
+  // What tells this record from the next one: a transfer's route, else its
+  // ledger or note (phones only: wider cards show those among the facts).
   if (whatTxt) {
-    var what = document.createElement('span');
-    what.className = 'trade-what';
+    var what = part('trade-what', whatTxt);
     what.title = whatTxt;
-    // Same convention as the other trimmed texts: the title carries the full
-    // text for hover, the aria-label names the action.
-    what.setAttribute('aria-label', 'Show full transfer details');
-    what.setAttribute('data-info-cond', '1');
-    what.setAttribute('role', 'button');
-    what.setAttribute('tabindex', '0');
-    // The route text lives in its own box, with the ⓘ badge right after it
-    // inside the same pill: the badge then rides in continuation of the
-    // text, and the text gives up room when the badge needs it.
-    var whatText = document.createElement('span');
-    whatText.className = 'trade-what-text';
-    whatText.textContent = whatTxt;
-    what.appendChild(whatText);
-    // Overflow-gated ⓘ badge: shows only while the text is trimmed. It sits
-    // inside the pill, so its tap bubbles up to the pill's own handler.
-    var whatDot = document.createElement('span');
-    whatDot.className = 'info-dot info-dot-gated';
-    whatDot.textContent = 'ⓘ';
-    whatDot.setAttribute('aria-hidden', 'true');
-    what.appendChild(whatDot);
-    function openWhat() {
-      // Popup only when the text is actually trimmed by ellipsis — a route
-      // that fits has nothing more to show.
-      if (!isTrimmed(whatText)) return;
-      openNoteDialog(whatTxt, 'Transfer');
-    }
-    what.addEventListener('click', openWhat);
-    what.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        openWhat();
-      }
-    });
-    head.appendChild(what);
+    sub.appendChild(what);
+  } else {
+    var aboutTxt = String(t.ledgerLabel || t.ledger || '').trim() || (isSwap ? swapNoteClean(t.note) : String(t.note || '')).trim();
+    if (aboutTxt) sub.appendChild(part('trade-about', aboutTxt));
   }
-  // Phone action cluster (▾ ✎ ⧉ 🗑): the wrapper keeps them together when
-  // they wrap to the next line, so the ▾ can sit immediately left of ✎ without
-  // ever leaving a lone trash behind. Desktop ignores the wrapper box
-  // (display:contents) and hides the ▾, so its head layout is untouched.
-  var actions = document.createElement('span');
-  actions.className = 'trade-actions';
+  head.appendChild(sub);
+  // "Now worth" line: qty × live price in the current main, with the
+  // P&L percent vs the record's own historic cost. Buys read as held
+  // gain/loss; sells read as saved/missed against the proceeds (see
+  // tradeNowMeta). Buys and sells only; display-only (never stored, never
+  // booked). Hidden while the live price is unknown instead of printing a
+  // fictitious loss.
+  var nowMeta = null;
+  var nowPill = null;
+  if (t.type === 'buy' || t.type === 'sell' || (t.type === 'expense' && !isCashKind(kind) && isCryptoQtyExpense(t))) {
+    try {
+      var nwSym = String(t.symbol || '').toUpperCase();
+      var lvRaw = (typeof livePrices !== 'undefined' && livePrices) ? livePriceFor(livePrices, nwSym, t.accountId) : null;
+      nowMeta = tradeNowMeta(t, main, lvRaw, kind);
+    } catch (e) { nowMeta = null; }
+    if (nowMeta) {
+      nowPill = document.createElement('span');
+      nowPill.className = 'trade-now ' + nowMeta.cls;
+      var nowTxt = '';
+      try { nowTxt = tradeNowText(nowMeta.now, main, nowMeta.pct, nowMeta.then, t.type !== 'buy'); } catch (e) { nowTxt = ''; }
+      nowPill.textContent = nowTxt;
+      nowPill.title = nowTxt;
+      nowPill.setAttribute('aria-label', nowTxt);
+    }
+  }
+  var figs = recordFigures(t, kind, main, Array.isArray(viewScopeIds) ? viewScopeIds : [], qa, nowMeta);
+  var fig = part('trade-fig num', figs.main);
+  fig.title = figs.main;
+  head.appendChild(fig);
+  if (figs.sub || figs.pct) {
+    var figSub = part('trade-fig-sub num');
+    if (figs.sub) figSub.appendChild(part('trade-fig-money', figs.sub));
+    if (figs.pct) figSub.appendChild(part('trade-pct ' + figs.cls, figs.pct));
+    head.appendChild(figSub);
+  } else head.classList.add('is-wide-sub');
+  // Phones: the arrow says the card opens, and is the keyboard's way to do it.
   var more = document.createElement('button');
   more.type = 'button';
   more.className = 'quiet trade-more';
   more.setAttribute('aria-expanded', 'false');
   more.setAttribute('aria-label', 'Show all record details');
   more.title = 'Show all details';
-  var caret = document.createElement('span');
-  caret.className = 'trade-caret';
-  caret.setAttribute('aria-hidden', 'true');
-  caret.textContent = '▾';
-  more.appendChild(caret);
-  more.addEventListener('click', function () {
-    if (!isMobileView()) return;
-    setTradeCardOpen(box, !(box.classList && box.classList.contains('is-open')));
-  });
-  actions.appendChild(more);
+  more.innerHTML = recordIcon('chevron', 16);
+  more.addEventListener('click', function () { tapTradeCard(box); });
+  head.appendChild(more);
+  box.appendChild(head);
+  if (nowPill) box.appendChild(nowPill);
+  // Edit, Duplicate, Delete: quiet icons beside the head on wide screens, a
+  // row of labelled buttons at the end of an open card on phones.
+  var actions = document.createElement('div');
+  actions.className = 'trade-actions';
+  function action(btn, label) {
+    btn.appendChild(part('trade-act-label', label));
+    actions.appendChild(btn);
+  }
   var edit = document.createElement('button');
   edit.type = 'button';
   edit.className = 'quiet trade-edit';
-  edit.textContent = '✎';
+  edit.innerHTML = recordIcon('edit', 16);
+  edit.title = 'Edit record';
   edit.setAttribute('data-edit', t.id || '');
   edit.setAttribute('aria-label', 'Edit record ' + String(t.symbol || '') + ' ' + fmtDateDmy(t.date || ''));
   edit.addEventListener('click', function () { openEditTrade(edit.getAttribute('data-edit')); });
-  actions.appendChild(edit);
-  actions.appendChild(duplicateTradeButton(t));
+  action(edit, 'Edit');
+  action(duplicateTradeButton(t), 'Duplicate');
   var del = document.createElement('button');
   del.type = 'button';
   del.className = 'quiet danger trade-del';
   del.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>';
+  del.title = 'Delete record';
   del.setAttribute('data-del', t.id || '');
   del.setAttribute('aria-label', 'Delete trade ' + String(t.symbol || '') + ' ' + fmtDateDmy(t.date || ''));
   del.addEventListener('click', function () { deleteTrade(del.getAttribute('data-del')); });
-  actions.appendChild(del);
-  head.appendChild(actions);
-  // Selection checkbox (mirrors account selection) — it rides at the end of
-  // the head row so the card's own layout stays intact.
-  if (tradeSelectionMode) {
-    var cbx = document.createElement('input');
-    cbx.type = 'checkbox';
-    cbx.className = 'card-check';
-    cbx.setAttribute('data-select-check', t.id);
-    cbx.checked = !!selectedTrades[t.id];
-    cbx.setAttribute('aria-label', 'Select ' + String(t.symbol || '') + ' ' + fmtDateDmy(t.date || ''));
-    cbx.addEventListener('click', function (e) { if (e && e.stopPropagation) e.stopPropagation(); });
-    cbx.addEventListener('change', function () { toggleTradeSelect(t.id); });
-    if (cbx.checked) box.classList.add('selected');
-    head.appendChild(cbx);
-  }
-  box.appendChild(head);
-  // Phone tap rules for the whole card surface: a collapsed card is one big
-  // "show details" button — the first tap always drops the rows down, and the
-  // capture phase suppresses an inner popup just for that tap, so expanding is
-  // never a coin toss. Once expanded, every value/ⓘ/link keeps its normal
-  // behavior and a tap on the head collapses again. ✎/🗑/links work in both
-  // states: real controls are never swallowed.
+  action(del, 'Delete');
+  box.appendChild(actions);
+  // Phones: a closed card is one big button; an open one closes from its head,
+  // so its values, links and buttons are never swallowed.
   box.addEventListener('click', function (ev) {
-    try {
-      if (!isMobileView()) return;
-      var tgt = ev ? ev.target : null;
-      if (!tgt || !tgt.closest) return;
-      // The drag grip is a control, not a tap-to-expand surface.
-      if (tgt.closest('.drag-handle')) return;
-      if (tgt.closest('button, a, input, select, textarea, label, summary')) return;
-      // A trimmed what-pill is a real control: its tap opens the full text,
-      // so the card must not swallow it into an expand/collapse toggle.
-      var whatHit = tgt.closest('.trade-what');
-      if (whatHit) {
-        var whatTxtEl = whatHit.querySelector('.trade-what-text');
-        if (isTrimmed(whatTxtEl || whatHit)) return;
-      }
-      // A clipped value is already an explicit tap target. Let its own
-      // handler open the full-value dialog even while the card is collapsed;
-      // the general card surface must not consume that first tap to expand.
-      var valueHit = tgt.closest('.stat-val[data-trunc-wired="1"]');
-      if (!valueHit && tgt.closest('.info-dot')) {
-        var dotRow = tgt.closest('.stat-row');
-        valueHit = dotRow ? dotRow.querySelector('.stat-val[data-trunc-wired="1"]') : null;
-      }
-      if (valueHit) {
-        var fullValue = String(valueHit.getAttribute('data-full') || '');
-        var currentValue = String(valueHit.textContent || '');
-        var fitCut = valueHit.getAttribute('data-fit-cut') === '1' && fullValue !== '' && fullValue !== currentValue;
-        if (isVisuallyCut(valueHit) || fitCut) return;
-      }
-      if (box.classList.contains('is-open')) {
-        if (tgt.closest('.trade-facts, .lot-links')) return;
-        setTradeCardOpen(box, false);
-        return;
-      }
-      if (tgt.closest('.stat-row')) {
-        ev.stopPropagation();
-        if (ev.preventDefault) ev.preventDefault();
-      }
-      setTradeCardOpen(box, true);
-    } catch (e) { /* a failed tap must never break the list */ }
-  }, true);
+    var tgt = ev ? ev.target : null;
+    if (!tgt || !tgt.closest || !isMobileView()) return;
+    if (tgt.closest('button, a, input, select, textarea, label, summary, .drag-handle')) return;
+    if (box.classList.contains('is-open') && !tgt.closest('.trade-head')) return;
+    tapTradeCard(box);
+  });
   var isXfer = (t.type === 'transfer' || t.type === 'custody-in' || t.type === 'custody-out');
   // Transfer fee valuation: the network fee in fiat at the frozen tx-date
   // rate. Resolved once here and reused by the Transfer fees (≈) and Fee Fiat
@@ -304,7 +236,7 @@ function tradeBlock(t, main, accountNameById, kind, fifoCtx, swapInfo, viewScope
     var outsC = transferOutputsOf(t);
     var fxEx = null;
     try { fxEx = fiatExchangeOf(t); } catch (e) { fxEx = null; }
-    box.appendChild(primary(statRow(fxEx ? 'Sent' : 'Moved', qa(t.qty, tSym), t.qty, false)));
+    box.appendChild(statRow(fxEx ? 'Sent' : 'Moved', qa(t.qty, tSym), t.qty, false));
     var currentScopeIds = Array.isArray(viewScopeIds) ? viewScopeIds : [];
     var currentSourceLegs = transferSourceLegs(t).filter(function (leg) { return currentScopeIds.indexOf(leg.accountId) !== -1; });
     if (transferSourceLegs(t).length > 1 && currentSourceLegs.length) {
@@ -391,7 +323,7 @@ function tradeBlock(t, main, accountNameById, kind, fifoCtx, swapInfo, viewScope
         recTotal += selfC;
       }
     }
-    var recRow = primary(statRow('Received', recLines.join(', '), recTotal, false, true));
+    var recRow = statRow('Received', recLines.join(', '), recTotal, false, true);
     (function (row, lines) {
       var recVal = row.querySelector('.stat-val');
       var recLab = row.querySelector('.stat-label');
@@ -436,7 +368,7 @@ function tradeBlock(t, main, accountNameById, kind, fifoCtx, swapInfo, viewScope
   } else if (t.type === 'custody-in' || t.type === 'custody-out') {
     var custodyVerb = t.type === 'custody-in' ? 'Third-party funds received' : 'Third-party funds handed over';
     var custodySym = String(t.symbol || '').toUpperCase();
-    box.appendChild(primary(statRow(custodyVerb, qa(t.qty, custodySym), t.qty, false)));
+    box.appendChild(statRow(custodyVerb, qa(t.qty, custodySym), t.qty, false));
     box.appendChild(statRow('Portfolio treatment', 'Excluded — held on behalf of someone else', null, false));
     if (t.type === 'custody-out' && xferFee > 0) {
       var custodyFeeText = qa(t.networkFee, custodySym);
@@ -445,16 +377,16 @@ function tradeBlock(t, main, accountNameById, kind, fifoCtx, swapInfo, viewScope
       box.appendChild(rateRow('Fee in fiat rate', xferRate !== null ? fmtMoney(xferRate.price, xferRate.ccy) + ' / ' + custodySym : '—'));
     }
   } else if (t.type === 'income') {
-    box.appendChild(primary(statRow('Received', qa(t.qty, String(t.symbol || '').toUpperCase()), t.qty, false)));
+    box.appendChild(statRow('Received', qa(t.qty, String(t.symbol || '').toUpperCase()), t.qty, false));
     if (Number(t.total) > 0) {
-      box.appendChild(primary(statRow('Value', fmtMoney(t.total, String(t.currency || '').toUpperCase()), t.total, false)));
+      box.appendChild(statRow('Value', fmtMoney(t.total, String(t.currency || '').toUpperCase()), t.total, false));
       if (showConverted) box.appendChild(statRow('Converted', fmtMoney(n.netMain, main), n.netMain, false));
     } else {
-      box.appendChild(primary(statRow('Value', '— (free)', null, false)));
+      box.appendChild(statRow('Value', '— (free)', null, false));
     }
   } else if (t.type === 'expense') {
     if (t.qty !== undefined && t.qty !== null && String(t.qty).trim() !== '') {
-      box.appendChild(primary(statRow('Lost', qa(t.qty, String(t.symbol || '').toUpperCase()), t.qty, false)));
+      box.appendChild(statRow('Lost', qa(t.qty, String(t.symbol || '').toUpperCase()), t.qty, false));
     }
     if (!isCashKind(kind) && isCryptoQtyExpense(t)) {
       // Paid in the account asset: the fiat side is never typed. It is what
@@ -462,16 +394,16 @@ function tradeBlock(t, main, accountNameById, kind, fifoCtx, swapInfo, viewScope
       // quote ("—" while no quote is known — never 0, never a guess).
       var spendFiat = null;
       try { spendFiat = expenseFiatValueMain(t, main, kind); } catch (e) { spendFiat = null; }
-      box.appendChild(primary(statRow('Fiat value', spendFiat !== null ? fmtMoney(spendFiat, main) : '—', spendFiat, false)));
+      box.appendChild(statRow('Fiat value', spendFiat !== null ? fmtMoney(spendFiat, main) : '—', spendFiat, false));
     } else if (t.total !== undefined && t.total !== null && String(t.total).trim() !== '' && Number(t.total) > 0) {
-      box.appendChild(primary(statRow('Fiat lost', fmtMoney(t.total, String(t.currency || '').toUpperCase()), t.total, false)));
+      box.appendChild(statRow('Fiat lost', fmtMoney(t.total, String(t.currency || '').toUpperCase()), t.total, false));
       if (showConverted) box.appendChild(statRow('Converted', fmtMoney(n.netMain, main), n.netMain, false));
     }
   } else {
     // The verb follows the side: buys pay fiat out, sells receive it — a
     // sale must never read like a purchase.
     var fiatVerb = (t.type === 'sell') ? 'Received' : 'Paid';
-    box.appendChild(primary(statRow(fiatVerb, fmtMoney(t.total, String(t.currency || '').toUpperCase()), t.total, false)));
+    box.appendChild(statRow(fiatVerb, fmtMoney(t.total, String(t.currency || '').toUpperCase()), t.total, false));
     if (showConverted) box.appendChild(statRow('Converted', fmtMoney(n.netMain, main), n.netMain, false));
     // Real price is calculated, never quoted: the FULL all-in total converted
     // at the historical FX rate (or manual rate), divided by qty received —
@@ -623,8 +555,17 @@ function tradeBlock(t, main, accountNameById, kind, fifoCtx, swapInfo, viewScope
   if (t.type === 'buy' || t.type === 'sell') {
     // Quantity row follows the side too: bought = Amount, sold = Amount sold.
     var qtyVerb = (t.type === 'sell') ? 'Amount sold' : 'Amount';
-    box.appendChild(primary(statRow(qtyVerb, qa(t.qty, String(t.symbol || '').toUpperCase()), t.qty, false)));
+    box.appendChild(statRow(qtyVerb, qa(t.qty, String(t.symbol || '').toUpperCase()), t.qty, false));
   }
+  // On phones the closed head has no room for these two: they open with the
+  // facts (the wide head shows both, so the rows stay hidden there).
+  function phoneRow(label, text) {
+    var r = statRow(label, text, null, false, true);
+    r.classList.add('is-phone');
+    box.appendChild(r);
+  }
+  if (whatTxt) phoneRow('Route', whatTxt);
+  if (fifoCtx) phoneRow('Record', tradeDisplayId(t));
   // One true facts line: gather every fact row into a non-wrapping strip so
   // nothing ever spills to a second row — long values trim with … instead
   // (Rate/Note are capped; the popup still opens the full text on click).

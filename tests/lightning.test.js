@@ -435,6 +435,11 @@ assert.equal(C.lightningCreateWallet(s9, 'btc', 'Wallet of Satoshi', true).name,
 assert.match(C.lightningCreateWallet(s9, 'eth', '', true).error, /on-chain BTC/);
 assert.equal(C.lightningArchiveWallet(s9, cw.id, '2026-03-01').error, undefined);
 assert.equal(C.lightningWalletStatus(s9.accounts.find(a => a.id === cw.id)), 'archived');
+// A later record is refused for the archive, not for channels it never had.
+{
+  const late = { id: 'late', type: 'income', symbol: 'BTC', qty: 0.0001, total: 0, currency: 'EUR', date: '2026-03-02', accountId: cw.id };
+  assert.match(C.lightningDraftError(s9, late), /^Wallet of Satoshi has a record on 02\/03\/2026, after it was archived on 01\/03\/2026\. Restore the wallet/);
+}
 assert.equal(C.lightningArchiveWallet(s9, cw.id, null).error, undefined);
 s9.trades.push({ id: 'dep', type: 'income', symbol: 'BTC', qty: 0.0001, total: 0, currency: 'EUR', date: '2026-02-01', accountId: cw.id });
 assert.match(C.lightningArchiveWallet(s9, cw.id, '2026-03-01').error, /empty wallet/);

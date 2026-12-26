@@ -269,7 +269,6 @@ function render() {
   route(); // show home or the routed account page
   refreshDisplayRates(st); // fill missing historical pairs, then repaint once
   try { syncInfoDots(); } catch (e) { /* hide decorative ⓘ where nothing overflows */ }
-  try { syncTradeHeadRows(); } catch (e) { /* pinned-corner caps follow the wrap */ }
   paintScrollRestore(scrollNote);
 }
 

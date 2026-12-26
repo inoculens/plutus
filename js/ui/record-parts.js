@@ -483,11 +483,11 @@ function rateRow(label, text) {
 }
 
 // ————— Phone-collapsed record cards —————
-// Phones (≤720px) show every record as pills + actions + the two key numbers
-// (the .is-primary rows); the stylesheet hides the rest until a tap drops
-// them down. Expanded ids live here so a re-render — live prices landing, FX
-// fills, paging, filtering — never slams an open card shut under the reader.
-// Keyed by trade id; legacy id-less records simply opt out.
+// Phones (≤720px) show every record as its two-line head; the stylesheet
+// hides the rest until a tap opens it. Expanded ids live here so a re-render
+// — live prices landing, FX fills, paging, filtering — never slams an open
+// card shut under the reader. Keyed by trade id; legacy id-less records
+// simply opt out.
 var openTradeCards = {};
 
 // Flip one card between collapsed (phone default) and expanded. Runs at any
@@ -513,4 +513,12 @@ function setTradeCardOpen(box, open) {
     btn.title = open ? 'Hide details' : 'Show all details';
   }
   try { syncInfoDots(); } catch (e) { /* the ⓘ gate never breaks a tap */ }
+}
+
+// A tap by the owner: the card opens with a short slide. Repaints use
+// setTradeCardOpen directly, so an open card never replays it.
+function tapTradeCard(box) {
+  var open = !box.classList.contains('is-open');
+  box.classList.toggle('is-opening', open);
+  setTradeCardOpen(box, open);
 }

@@ -358,7 +358,7 @@ function lnChannelCard(st, wallet, hostWallet, ch, grouped) {
     var txt = 'Closed ' + fmtDateDmy(ch.close.at) + ' · ' + how + ' ' + by;
     if (f.closeLeft > 0n || f.closeArrived > 0n) {
       var cost = f.closeLeft - f.closeArrived;
-      txt += ' · ' + lnSatsOf(f.closeArrived) + ' came back' + (shared ? ' to this account' : '') +
+      txt += ' · ' + lnSatsOf(f.closeArrived) + (status === 'closing' ? ' coming back' : ' came back') + (shared ? ' to this account' : '') +
         (cost > 0n ? ', cost ' + lnSatsOf(cost) : cost < 0n ? ', gained ' + lnSatsOf(-cost) : '');
     }
     card.appendChild(lnLine(null, txt));

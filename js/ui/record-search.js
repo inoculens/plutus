@@ -146,7 +146,6 @@ function runTradeSearchRepaint(accountId, now) {
     if (tradeSearchRepaint && tradeSearchRepaint.id === accountId && typeof tradeSearchRepaint.fn === 'function') {
       tradeSearchRepaint.fn();
       try { syncInfoDots(); } catch (e) { /* decorative */ }
-      try { syncTradeHeadRows(); } catch (e) { /* decorative */ }
     } else {
       render();
     }

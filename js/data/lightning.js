@@ -415,6 +415,12 @@ function lightningWalletStatus(wallet, asOf, st) {
   return 'closed';
 }
 
+// An archived wallet takes nothing new until it is restored: its page offers
+// no add button (js/ui).
+function isArchivedLightningWallet(account) {
+  return lightningWalletStatus(account) === 'archived';
+}
+
 // The last day records may be dated in a wallet (closed/archived wallets
 // accept nothing after it), or null when it is open.
 function lightningWalletEndDate(wallet, st) {

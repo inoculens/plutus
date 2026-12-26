@@ -531,6 +531,14 @@ function renderAccountDetail(st, id) {
   tTitle.className = 'section-title';
   tTitle.textContent = 'Trades';
   tHead.appendChild(tTitle);
+  // An archived Lightning wallet offers nothing to add (nor does the dock,
+  // syncTradeFab): one line says how to get that back.
+  var archivedNote = null;
+  if (isArchivedLightningWallet(acc)) {
+    archivedNote = document.createElement('p');
+    archivedNote.className = 'muted archived-note';
+    archivedNote.textContent = 'Archived. Restore it to add new records.';
+  }
   if (atrades.length || dateFilter) {
     var tAdd = document.createElement('button');
     tAdd.type = 'button';
@@ -567,7 +575,7 @@ function renderAccountDetail(st, id) {
     // Bootstrap: standalone asset accounts with nothing labeled yet get
     // their + Ledger here (filter … + Ledger … + Record); once the Ledgers
     // section exists it owns the button instead.
-    if (!isCashAccD && !mainOf && !members.length && !assetLedgersShown) {
+    if (!archivedNote && !isCashAccD && !mainOf && !members.length && !assetLedgersShown) {
       var showBoot = false;
       try { showBoot = assetLedgersOn(st); } catch (e) { showBoot = false; }
       if (showBoot) {
@@ -581,8 +589,9 @@ function renderAccountDetail(st, id) {
         tHead.appendChild(lBoot);
       }
     }
-    tHead.appendChild(tAdd);
-  host.appendChild(tHead);
+    if (!archivedNote) tHead.appendChild(tAdd);
+    host.appendChild(tHead);
+    if (archivedNote) host.appendChild(archivedNote);
     // The record list (cards + bottom bar) lives in its own box so the
     // record search can repaint just the list while the reader types: the
     // header, and the focused search field in it, stay untouched.
@@ -742,8 +751,13 @@ function renderAccountDetail(st, id) {
       var fifoCtx = (method === 'fifo')
         ? { links: fifoLinks, byId: tradeById, main: main, go: gotoTrade }
         : null;
+      // Records reorder within their own day: the grip only shows on a card
+      // that has another one of that day to trade places with.
+      var perDay = dict();
+      sortedTrades.forEach(function (x) { perDay[x.date] = (perDay[x.date] || 0) + 1; });
       for (var ti = tradeStart; ti < tradeEnd; ti++) {
         var tb = tradeBlock(sortedTrades[ti], main, nameById, accKind, fifoCtx, swapInfo, scopeIds);
+        if (perDay[sortedTrades[ti].date] > 1) tb.classList.add('can-reorder');
         if (frag) frag.appendChild(tb);
         else listHost.appendChild(tb);
       }
@@ -764,17 +778,20 @@ function renderAccountDetail(st, id) {
     host.appendChild(tHead);
     var emptyTrades = document.createElement('div');
     emptyTrades.className = 'empty-trades';
-    var muted = document.createElement('p');
-    muted.className = 'muted';
-    muted.textContent = 'No trades yet — add one to see P&L.';
-    emptyTrades.appendChild(muted);
-    var eAdd = document.createElement('button');
-    eAdd.type = 'button';
-    eAdd.className = 'primary';
-    eAdd.textContent = '+ Record';
-    eAdd.setAttribute('aria-label', 'Add record to ' + acc.name);
-    eAdd.addEventListener('click', function () { openPrefillTrade(acc.id, true); });
-    emptyTrades.appendChild(eAdd);
+    if (archivedNote) emptyTrades.appendChild(archivedNote);
+    else {
+      var muted = document.createElement('p');
+      muted.className = 'muted';
+      muted.textContent = 'No trades yet — add one to see P&L.';
+      emptyTrades.appendChild(muted);
+      var eAdd = document.createElement('button');
+      eAdd.type = 'button';
+      eAdd.className = 'primary';
+      eAdd.textContent = '+ Record';
+      eAdd.setAttribute('aria-label', 'Add record to ' + acc.name);
+      eAdd.addEventListener('click', function () { openPrefillTrade(acc.id, true); });
+      emptyTrades.appendChild(eAdd);
+    }
     host.appendChild(emptyTrades);
   }
 }

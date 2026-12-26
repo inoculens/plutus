@@ -264,7 +264,11 @@ function lightningCheck(st, accountIds, newRecords) {
       var t = trades[k];
       if (!t || !lnTouches(t, one)) continue;
       if (start && t.date < start) return w.name + ' has a record on ' + fmtDateDmy(t.date) + ', before its first channel opened.';
-      if (end && t.date > end) return w.name + ' has a record on ' + fmtDateDmy(t.date) + ', after its last channel closed.';
+      if (end && t.date > end) {
+        return w.name + ' has a record on ' + fmtDateDmy(t.date) + (isArchivedLightningWallet(w)
+          ? ', after it was archived on ' + fmtDateDmy(end) + '. Restore the wallet to add newer records.'
+          : ', after its last channel closed.');
+      }
     }
   }
   var hit = lightningExactShortfall(trades, accountIds);

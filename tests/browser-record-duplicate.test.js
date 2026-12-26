@@ -7,8 +7,8 @@
 // changes. A transaction ID on both records asks first, every time; an
 // oversell is refused; the attachment is shared by content. Lightning channel
 // and routing records are copied as new events, old cash buys as income: every
-// card has the button. On phones the four buttons stay on one line, clear of
-// the pills. Network blocked; all figures are invented.
+// card has the button. At every width a card's head fits: nothing overlaps or
+// leaves the card; phones open a card by a tap, with three large buttons. Network blocked; all figures are invented.
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -88,7 +88,7 @@ const state = JSON.stringify({
 
   // --- Buy: right after Edit, prefilled, nothing stored until saved ---
   await openAccount('btc');
-  assert.deepEqual(await page.$$eval('[data-trade="plain"] .trade-actions button', bs => bs.map(b => b.className.match(/trade-\w+/)[0])), ['trade-more', 'trade-edit', 'trade-copy', 'trade-del']);
+  assert.deepEqual(await page.$$eval('[data-trade="plain"] .trade-actions button', bs => bs.map(b => b.className.match(/trade-\w+/)[0])), ['trade-edit', 'trade-copy', 'trade-del']);
   await shot('1-desktop');
   let before = await trades();
   await duplicate('plain');
@@ -294,6 +294,7 @@ const state = JSON.stringify({
       const st = peekState(), out = [];
       for (let p = 0; p < 20; p++) {
         tradePageByAccount[id] = p; render();
+        document.querySelectorAll('.trade-block').forEach(c => setTradeCardOpen(c, true));
         document.querySelectorAll('.trade-block').forEach(c => {
           const t = st.trades.find(x => x.id === c.getAttribute('data-trade'));
           const b = c.querySelector('.trade-copy'), r = b && b.getBoundingClientRect();
@@ -306,38 +307,70 @@ const state = JSON.stringify({
   }
   for (const k of ['buy', 'sell', 'income', 'transfer', 'transfer:open', 'transfer:splice-in', 'transfer:close', 'expense:fee', 'income:node']) assert.ok(cardTypes.has(k), 'not shown: ' + k);
 
-  // --- Phones: one line of four equal buttons, inside the card, no overlap ---
-  for (const width of [320, 360, 375, 390, 414]) {
+  // --- Phones: a closed card is its head; a tap opens and closes it ---
+  await page.setViewportSize({ width: 390, height: 800 });
+  await openAccount('btc');
+  await page.evaluate(() => { for (const k in openTradeCards) delete openTradeCards[k]; render(); });
+  const plainCard = '[data-trade="plain"]';
+  const shown = (sel) => page.$eval(plainCard + ' ' + sel, e => e.getBoundingClientRect().height > 0);
+  assert.deepEqual([await shown('.trade-head'), await shown('.trade-facts'), await shown('.trade-actions')], [true, false, false], 'closed: the head alone');
+  assert.deepEqual(await page.$eval(plainCard, c => ['.side', '.trade-fig', '.trade-fig-sub'].map(q => c.querySelector(q).textContent)), ['Buy', '+1 BTC', '€20,000.00+50%'], 'what happened, how much, what it cost and gained');
+  const headTop = await page.$eval(plainCard + ' .trade-title', e => e.getBoundingClientRect().top - e.closest('.trade-block').getBoundingClientRect().top);
+  await page.click(plainCard + ' .trade-title');
+  await page.waitForTimeout(350);
+  assert.deepEqual([await shown('.trade-facts'), await shown('.trade-actions'), await page.getAttribute(plainCard + ' .trade-more', 'aria-expanded')], [true, true, 'true'], 'a tap opens it');
+  assert.equal(await page.$eval(plainCard + ' .trade-title', e => e.getBoundingClientRect().top - e.closest('.trade-block').getBoundingClientRect().top), headTop, 'the head stays put');
+  const sizes = await page.$$eval(plainCard + ' .trade-actions button', bs => bs.map(b => [b.textContent, Math.round(b.getBoundingClientRect().height), b.getBoundingClientRect().width > 80]));
+  assert.deepEqual(sizes.map(x => x[0]), ['Edit', 'Duplicate', 'Delete']);
+  assert.ok(sizes.every(x => x[1] >= 44 && x[2]), 'thumb-sized buttons: ' + JSON.stringify(sizes));
+  // Every card, opened: nothing is cut, neither by the box nor by the digits.
+  const cut = await page.evaluate(() => {
+    document.querySelectorAll('.trade-block').forEach(c => setTradeCardOpen(c, true));
+    syncTradeFactsFit();
+    const bad = [];
+    document.querySelectorAll('.trade-facts .stat-val').forEach(v => {
+      if (v.scrollWidth > v.clientWidth + 1 || v.getAttribute('data-fit-cut') === '1') bad.push(v.closest('.trade-block').getAttribute('data-trade') + ': ' + v.textContent);
+    });
+    document.querySelectorAll('.trade-block:not([data-trade="plain"])').forEach(c => setTradeCardOpen(c, false));
+    return bad;
+  });
+  assert.deepEqual(cut, [], 'no value is cut');
+  await shot('6-phone-open');
+  await page.click(plainCard + ' .trade-facts .stat-label');
+  assert.equal(await shown('.trade-facts'), true, 'a tap on the facts keeps it open');
+  await page.click(plainCard + ' .trade-title');
+  assert.equal(await shown('.trade-facts'), false, 'a tap on the head closes it');
+  await page.focus(plainCard + ' .trade-more');
+  await page.keyboard.press('Enter');
+  assert.equal(await shown('.trade-facts'), true, 'the arrow works from the keyboard');
+
+  // --- Every width and a larger text size: the head's parts never overlap or
+  // leave the card, closed and open. The page is only resized, never painted
+  // again: nothing may need a script to measure it. ---
+  const widths = [721, 768, 820, 900, 1023, 1024, 1100, 1101, 1280];
+  for (let w = 320; w <= 440; w += 10) widths.push(w);
+  for (const scale of [100, 130]) for (const width of widths.concat(375, 393, 412, 560, 720)) {
     await page.setViewportSize({ width, height: 800 });
-    await openAccount('btc');
-    await page.waitForTimeout(200);
-    const bad = await page.evaluate(() => {
+    const bad = await page.evaluate((scale) => {
+      document.documentElement.style.fontSize = scale === 100 ? '' : scale + '%';
       const out = [];
       document.querySelectorAll('.trade-block').forEach(card => {
-        const id = card.getAttribute('data-trade');
-        const cr = card.getBoundingClientRect();
-        const btns = Array.from(card.querySelectorAll('.trade-actions button')).map(b => b.getBoundingClientRect());
-        if (btns.length !== 4) out.push(id + ': ' + btns.length + ' buttons');
-        btns.forEach((b, i) => {
-          if (Math.abs(b.top - btns[0].top) > 1 || Math.abs(b.width - 32) > 1 || b.right > cr.right || (i && b.left < btns[i - 1].right - 0.5)) out.push(id + ': button ' + i);
+        const id = card.getAttribute('data-trade'), cr = card.getBoundingClientRect();
+        const parts = Array.from(card.querySelectorAll('.trade-mark, .trade-title > *, .trade-sub > *, .trade-fig, .trade-fig-sub, .trade-more, .trade-now, .trade-actions button'))
+          .map(e => { const r = e.getBoundingClientRect(), c = (e.closest('.trade-title, .trade-sub') || e).getBoundingClientRect(); return { n: e.className, l: r.left, r: Math.min(r.right, c.right), t: r.top, b: r.bottom, w: r.width }; })
+          .filter(r => r.w > 0);
+        parts.forEach((a, i) => {
+          if (a.l < cr.left || a.r > cr.right) out.push(id + ': ' + a.n + ' outside the card');
+          // The warning's tap area is taller than its sign, so it may reach over the lines around it.
+          parts.slice(i + 1).forEach(b => { if (!/trade-dup/.test(a.n + b.n) && a.l < b.r - 0.5 && a.r > b.l + 0.5 && a.t < b.b - 0.5 && a.b > b.t + 0.5) out.push(id + ': ' + a.n + ' x ' + b.n); });
         });
-        const when = card.querySelector('.trade-when');
-        if (when.scrollWidth > when.clientWidth) out.push(id + ': date cut');
-        // Once the type pill is below the date, the # sits beside it, not on a
-        // third row (a swap has its pair in between).
-        const side = card.querySelector('.side').getBoundingClientRect(), num = card.querySelector('.trade-id').getBoundingClientRect();
-        if (!card.classList.contains('is-swap') && side.top > when.getBoundingClientRect().bottom && num.top > side.bottom) out.push(id + ': # on an extra row');
-        card.querySelectorAll('.trade-when, .side, .trade-id, .trade-now, .trade-pair, .trade-dup, .trade-what').forEach(p => {
-          const r = p.getBoundingClientRect();
-          if (r.width && btns.some(b => r.left < b.right - 0.5 && r.right > b.left + 0.5 && r.top < b.bottom - 0.5 && r.bottom > b.top + 0.5)) out.push(id + ': ' + p.className + ' under the buttons');
-        });
+        ['.side', '.trade-when'].forEach(q => { const e = card.querySelector(q); if (e.getBoundingClientRect().right > e.parentElement.getBoundingClientRect().right + 0.5) out.push(id + ': ' + q + ' cut'); });
       });
       if (document.documentElement.scrollWidth > innerWidth) out.push('page scrolls sideways');
       return out;
-    });
-    await page.evaluate(() => document.querySelector('.trade-block').scrollIntoView());
-    await shot('phone-' + width);
-    assert.deepEqual(bad, [], 'phone ' + width);
+    }, scale);
+    if (scale === 100) await shot('width-' + width);
+    assert.deepEqual(bad, [], width + 'px, text ' + scale + '%');
   }
 
   assert.deepEqual(errors, []);

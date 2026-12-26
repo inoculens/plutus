@@ -22,8 +22,10 @@
 .ln-msat { opacity: 0.5; font-size: 0.85em; }
 .ln-locked { margin: 0.2rem 0; color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
 .ln-wallet-note { margin: 0 0 0.35rem; color: var(--muted); font-size: 0.85rem; }
+.archived-note { margin: 0.35rem 0 0.6rem; font-size: 0.88rem; }
 .ln-wallet-card { cursor: pointer; }
 .ln-wallet-card:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
+.ln-channel-card > p:not(.debt-position-amount), .ln-wallet-card > p:not(.debt-position-amount) { margin: 0.35rem 0 0; }
 .ln-ids { color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .ln-chip {
   display: inline-block; flex: 0 0 auto; margin-left: 0.4rem; padding: 0.05rem 0.5rem;
@@ -33,7 +35,9 @@
 .ln-chip.is-open { color: var(--green); border-color: var(--green-line, var(--border)); }
 .ln-chip.is-closing { color: var(--amber, #b8860b); }
 .ln-chip.is-closed { opacity: 0.75; }
-.ln-channel-card .debt-position-top, .ln-wallet-card .debt-position-top { flex-wrap: wrap; }
+/* Tags follow the name; a channel's actions take the far end by themselves. */
+.ln-channel-card .debt-position-top, .ln-wallet-card .debt-position-top { flex-wrap: wrap; justify-content: flex-start; column-gap: 0.5rem; }
+.debt-position-top > .ln-chip { margin-left: 0; }
 .ln-channel-actions { margin-left: auto; }
 @media (max-width: 520px) {
   .ln-section { padding: 0.55rem 0.8rem 0.35rem; }
@@ -47,6 +51,9 @@
 .ln-panel { display: grid; gap: 0.2rem; min-width: 0; }
 .ln-panel [hidden] { display: none !important; }
 .ln-field { display: grid; gap: 0.2rem; min-width: 0; }
+/* These labels are plain text lines: the hint needs its own gap (the record
+   form clears it for its flex labels, css/record-form.css). */
+#trade-form .ln-field label .info-pill { margin-left: 0.5rem !important; }
 .ln-intro { margin: 0.1rem 0 0.35rem; color: var(--muted); font-size: 0.82rem; }
 .ln-preview { margin: 0.35rem 0 0; color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
 .ln-edit-actions { display: flex; justify-content: flex-start; margin-top: 0.35rem; }

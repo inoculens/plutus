@@ -67,5 +67,11 @@
   .debt-net-avail strong { font-size: 0.95rem; }
 }
 
+/* Phones have a full line for each: a loan's name and what is owed on it are
+   never cut. (Same for a reward's amount, css/stake-rewards.css.) */
+@media (max-width: 720px) {
+  .lending-name strong, .lending-card .debt-position-amount, .stake-reward-card .debt-position-amount { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+}
+
 /* Account card chip */
 .acct-lent-indicator { color: var(--blue); border-color: var(--blue-line); }

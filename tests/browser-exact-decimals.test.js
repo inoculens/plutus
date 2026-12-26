@@ -120,14 +120,14 @@ const state = JSON.stringify({
   assert.equal(await facts('o3', 'From this account'), '0.200000000000000004 ETH · fee 0.000000000000000002 ETH');
   assert.equal(await facts('o3', 'Received'), '1.200000000000000005 ETH → shop (external), 0.100000000000000001 ETH → same account (received back)');
 
-  // Cut to fit the phone card, whole on tap.
+  // The phone card: a short headline with the … marker, every digit once open.
   await open('/account/hot');
-  await page.waitForSelector('.trade-block');
-  const amount = page.locator('[data-trade="' + hotIds[0] + '"] .stat-val.num[data-full^="12.12"]');
-  await page.waitForFunction((id) => /…/.test(document.querySelector('[data-trade="' + id + '"] .stat-val.num[data-full^="12.12"]').textContent), hotIds[0]);
-  await amount.click();
-  await page.waitForSelector('#note-dialog[open]');
-  assert.match(await page.textContent('#note-dialog'), /12\.123456789012345678 ETH/);
+  const card = '[data-trade="' + hotIds[0] + '"] ';
+  await page.waitForSelector(card + '.trade-fig');
+  assert.equal(await page.textContent(card + '.trade-fig'), '+12.12345678… ETH');
+  await page.click(card + '.trade-title');
+  const amount = await page.$eval(card + '.stat-val.num[data-full^="12.12"]', v => [v.textContent, v.scrollWidth <= v.clientWidth + 1]);
+  assert.deepEqual(amount, ['12.123456789012345678 ETH', true]);
 
   // CSV destinations.
   const csv = await page.evaluate(() => loadState().trades.filter(t => t.type === 'transfer').map(t => transferCsvDest(t, { cold: 'Cold' })));

@@ -54,15 +54,12 @@ function init() {
     heroResizeWired = true;
     var heroRt = null;
     window.addEventListener('resize', function () {
-      // The corner-aware wrap decision must track width live: run it at once,
-      // then the debounced tail still covers the hero and the ⓘ dots.
-      try { syncTradeHeadRows(); } catch (e) { /* corner wrap tracks on the debounce */ }
       if (heroRt) { try { clearTimeout(heroRt); } catch (e) { /* ignore */ } }
-      heroRt = setTimeout(function () { fitHeroValue(); syncHeroAllocHeight(); try { syncInfoDots(); } catch (e) { /* ignore */ } try { syncTradeHeadRows(); } catch (e2) { /* wrap caps follow the width */ } }, 150);
+      heroRt = setTimeout(function () { fitHeroValue(); syncHeroAllocHeight(); try { syncInfoDots(); } catch (e) { /* ignore */ } }, 150);
     });
     try {
       if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
-        document.fonts.ready.then(function () { syncHeroAllocHeight(); try { syncInfoDots(); } catch (e) { /* webfont metrics settle truncation */ } try { syncTradeHeadRows(); } catch (e2) { /* webfont metrics re-wrap the head lines */ } });
+        document.fonts.ready.then(function () { syncHeroAllocHeight(); try { syncInfoDots(); } catch (e) { /* webfont metrics settle truncation */ } });
       }
     } catch (e) { /* ignore */ }
     try {

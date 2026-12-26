@@ -215,7 +215,7 @@ function tradeBlock(t, main, accountNameById, kind, fifoCtx, swapInfo, viewScope
   edit.setAttribute('aria-label', 'Edit record ' + String(t.symbol || '') + ' ' + fmtDateDmy(t.date || ''));
   edit.addEventListener('click', function () { openEditTrade(edit.getAttribute('data-edit')); });
   actions.appendChild(edit);
-  if (canDuplicateTrade(t, isSwap ? swap : null)) actions.appendChild(duplicateTradeButton(t));
+  actions.appendChild(duplicateTradeButton(t));
   var del = document.createElement('button');
   del.type = 'button';
   del.className = 'quiet danger trade-del';

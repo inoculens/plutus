@@ -19,6 +19,8 @@ var lnDefaultsFor = null;
 // Edit context: { action: 'open'|'splice'|'close', channelId, spliceId? },
 // { action: 'node', groupId } or null.
 var lnFormEdit = null;
+// The panel was filled from a stored event to add a new one (lnEditToCopy).
+var lnFormIsCopy = false;
 // Channel the close rows were built for.
 var lnCloseRowsFor = null;
 
@@ -273,9 +275,12 @@ function syncChannelPanel(prefill) {
   // Channel pick list (splice / close).
   var chs = lnFormChannels(st, acc, lnFormEdit ? lnFormEdit.channelId : null);
   lnShow('ln-channel-row', isSplice || isClose);
-  lnFillSelect('ln-channel', chs.map(function (e) {
+  // A duplicated event never falls onto another channel by default: when its
+  // own channel is closed, the owner picks one.
+  var pickFirst = lnFormIsCopy ? [['', chs.length ? 'Pick a channel' : 'No open channel']] : [];
+  lnFillSelect('ln-channel', pickFirst.concat(chs.map(function (e) {
     return [e.channel.id, lnChannelTitle(e.channel) + ' · ' + e.wallet.name];
-  }), true);
+  })), true);
   var cs = document.getElementById('ln-channel');
   if (cs) {
     if (lnFormEdit && (isSplice || isClose)) { cs.value = lnFormEdit.channelId; cs.disabled = true; } else cs.disabled = false;
@@ -581,6 +586,7 @@ function lnResetPanel() {
   lnSplitManual = { close: false, node: false };
   lnCloseRowsFor = null;
   lnFormEdit = null;
+  lnFormIsCopy = false;
   lnFormAction = 'open';
   lnDefaultsFor = null;
   var side = document.getElementById('t-side');
@@ -588,7 +594,8 @@ function lnResetPanel() {
 }
 
 // Open the record dialog on the channel type. opts: { action, channelId,
-// walletId, node, edit: { action, channelId, spliceId } | { action: 'node', groupId, node } }.
+// walletId, node, edit: { action, channelId, spliceId } | { action: 'node', groupId, node },
+// copyOf: record — with edit: the event's values start a new event }.
 function openChannelForm(parentId, opts) {
   opts = opts || {};
   var target = openPrefillTrade(parentId, true, 'channel');
@@ -614,12 +621,37 @@ function openChannelForm(parentId, opts) {
   if (opts.node !== undefined) uiSetVal('ln-nd-node', opts.node === '' ? '__none' : opts.node);
   if (lnFormEdit) lnFillEdit(lnFormEdit);
   syncChannelPanel(!lnFormEdit);
+  if (opts.copyOf && lnFormEdit) { lnEditToCopy(opts.copyOf); return; }
   var title = document.getElementById('trade-dialog-title');
   if (title) {
     title.textContent = lnFormEdit
       ? (lnFormEdit.action === 'node' ? 'Edit routing entry' : 'Edit channel ' + (lnFormEdit.action === 'open' ? 'open' : lnFormEdit.action))
       : (lnFormAction === 'node' ? 'Routing income / fees' : 'Lightning channel');
   }
+}
+
+// Turns the edit just filled in into a new event (Duplicate on a record
+// card): same values, saved as its own open, splice, close or routing entry.
+// The ids stay as typed text: saving one a channel already has is refused.
+function lnEditToCopy(t) {
+  var acc = lnFormAccount(peekState());
+  lnFormEdit = null;
+  lnFormIsCopy = true;
+  lnDefaultsFor = acc ? acc.id : null; // keep the filled rows
+  if (lnFormAction === 'close') {
+    // The rows belong to the channel that already closed; the totals stay.
+    var c = document.getElementById('ln-cl-lines');
+    if (c) c.innerHTML = '';
+    lnCloseRowsFor = null;
+    lnSplitManual.close = false;
+    ['ln-cl-leaves', 'ln-cl-arrives'].forEach(function (id) { var el = document.getElementById(id); if (el) { el.readOnly = false; el.tabIndex = 0; } });
+  }
+  uiSetVal('ln-note', duplicateNote(t, lnVal('ln-note')));
+  var side = document.getElementById('t-side');
+  if (side) side.disabled = false;
+  syncChannelPanel(false);
+  var title = document.getElementById('trade-dialog-title');
+  if (title) title.textContent = lnFormAction === 'node' ? 'Duplicate routing entry' : 'Duplicate channel ' + lnFormAction;
 }
 
 // Prefill the panel from the stored event being edited.
@@ -942,22 +974,23 @@ function lnRecordParent(st, t, walletId) {
   return t.accountId;
 }
 
-// Record card Edit on a channel record: the channel panel on that event.
-function openChannelEditForRecord(t) {
+// Record card Edit (or Duplicate: asCopy) on a channel record: the channel
+// panel on that event.
+function openChannelEditForRecord(t, asCopy) {
   var st = peekState();
   var ev = lnEventOfRecord(t);
   var found = ev ? lightningFindChannel(st, ev.channelId) : null;
   if (!found) return false;
-  openChannelForm(lnRecordParent(st, t, t.channel.walletId), { edit: ev });
+  openChannelForm(lnRecordParent(st, t, t.channel.walletId), { edit: ev, copyOf: asCopy ? t : null });
   return true;
 }
 
-// Record card Edit / Delete on a routing share: the whole entry.
-function openNodeEditForRecord(t) {
+// Record card Edit / Duplicate / Delete on a routing share: the whole entry.
+function openNodeEditForRecord(t, asCopy) {
   if (!t || !t.lnGroup) return false;
   var st = peekState();
   if (!lightningNodeGroupRecords(st.trades, t.lnGroup.id).length) return false;
-  openChannelForm(lnRecordParent(st, t, t.accountId), { edit: { action: 'node', groupId: t.lnGroup.id } });
+  openChannelForm(lnRecordParent(st, t, t.accountId), { edit: { action: 'node', groupId: t.lnGroup.id }, copyOf: asCopy ? t : null });
   return true;
 }
 

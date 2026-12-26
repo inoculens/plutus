@@ -5,9 +5,10 @@
 // NEW record (new id and FIFO #) with the same values: buy, swap (both legs),
 // transfer with recipients, cash income with a ledger. The original never
 // changes. A transaction ID on both records asks first, every time; an
-// oversell is refused; the attachment is shared by content. Lightning events
-// and old cash buys offer no button. On phones the four buttons stay on one
-// line, clear of the pills. Network blocked; all figures are invented.
+// oversell is refused; the attachment is shared by content. Lightning channel
+// and routing records are copied as new events, old cash buys as income: every
+// card has the button. On phones the four buttons stay on one line, clear of
+// the pills. Network blocked; all figures are invented.
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -182,19 +183,128 @@ const state = JSON.stringify({
   assert.deepEqual([made[0].type, made[0].accountId, Number(made[0].qty), Number(made[0].networkFee), made[0].date], ['transfer', 'btc', 0.0501, 0.0001, move.date]);
   assert.deepEqual(made[0].outputs.map(o => [o.toAccountId || o.label, Number(o.qty)]), [['btc2', 0.03], ['Shop', 0.02]]);
 
-  // --- Cash: income keeps its ledger; an old cash buy has no button ---
+  // --- Cash: income keeps its ledger; an old cash buy is copied as income ---
   await openAccount('cash');
   before = await trades();
-  assert.equal(await page.$('[data-trade="oldcash"] .trade-copy'), null);
   await duplicate('inc');
   made = await save(before);
   assert.deepEqual(bare(made[0]), bare(before.find(t => t.id === 'inc')));
 
-  // --- Lightning events are never copied ---
-  assert.deepEqual(await page.evaluate(() => [
-    canDuplicateTrade({ id: 'x', type: 'expense', accountId: 'btc', channel: { channelId: 'c' } }, null),
-    canDuplicateTrade({ id: 'x', type: 'income', accountId: 'btc', lnGroup: { id: 'g' } }, null)
-  ]), [false, false]);
+  await openAccount('cash');
+  before = await trades();
+  await duplicate('oldcash');
+  made = await save(before);
+  assert.deepEqual([made[0].type, made[0].accountId, Number(made[0].qty), made[0].date], ['income', 'cash', 10, '2025-04-02']);
+
+  // --- Lightning: opens, splices, closes and routing shares are cards like
+  // any other (most read TRANSFER): the copy is a new event of its own ---
+  const TX = (c) => c.repeat(64);
+  const ln = await page.evaluate(([t1, t2]) => {
+    const st = loadState();
+    const must = (r) => { if (r.error) throw new Error(r.error); return r; };
+    const o1 = must(lightningOpenChannel(st, { parentId: 'btc', funder: 'self', date: '2025-05-01', amountSats: '1000000', onchainFeeSats: '1500', lnFeeSats: '100', fundingTxid: t1, fundingVout: '0', peer: 'ACINQ', node: 'home', note: 'first' }));
+    const o2 = must(lightningOpenChannel(st, { parentId: 'btc', funder: 'self', date: '2025-05-02', amountSats: '500000', onchainFeeSats: '500', fundingTxid: t2, fundingVout: '0', peer: 'Boltz', node: 'home', walletId: o1.walletId }));
+    const sp = must(lightningSpliceChannel(st, { channelId: o2.channelId, date: '2025-05-03', direction: 'in', lines: [{ accountId: 'btc', walletId: o1.walletId, amountSats: '20000' }], onchainFeeSats: '300' }));
+    const nd = must(lightningNodeRecord(st, { kind: 'routing', node: 'home', date: '2025-05-04', totalSats: '777' }));
+    const cl = must(lightningCloseChannel(st, { channelId: o1.channelId, date: '2025-05-05', kind: 'coop', by: 'self', leavesSats: '900000', arrivesSats: '899000', destId: 'btc' }));
+    saveState(st);
+    return { wallet: o1.walletId, ch1: o1.channelId, ch2: o2.channelId, open: o1.records[0].id, fee: o1.records[1].id, splice: sp.records[0].id, node: nd.records[0].id, close: cl.records[0].id };
+  }, [TX('1'), TX('2')]);
+  const title = () => page.textContent('#trade-dialog-title');
+  const error = () => page.textContent('#t-error');
+  const channels = () => page.evaluate((w) => loadState().accounts.find(a => a.id === w).lightning.channels, ln.wallet);
+  const link = (t) => [t.type, t.accountId, Number(t.qty), Number(t.networkFee), t.date];
+
+  // Open: refused while the funding id is the original's, then a new channel.
+  await openAccount('btc');
+  await shot('4-lightning-cards');
+  before = await trades();
+  await duplicate(ln.open);
+  await shot('5-channel-form');
+  assert.equal(await title(), 'Duplicate channel open');
+  assert.equal(await page.textContent('#t-submit'), 'Open channel');
+  assert.equal(await page.inputValue('#ln-note'), 'Duplicate of ' + await num(ln.open) + ' · first');
+  await page.click('#t-submit');
+  assert.match(await error(), /already used by a channel/);
+  assert.equal((await trades()).length, before.length);
+  await page.fill('#ln-txid', TX('3'));
+  made = await save(before);
+  assert.equal(made.length, 2, 'the open and its fee');
+  assert.deepEqual(link(made[0]), link(before.find(t => t.id === ln.open)));
+  assert.notEqual(made[0].channel.channelId, ln.ch1);
+  let chs = await channels();
+  assert.equal(chs.length, 3);
+  assert.deepEqual([chs[2].peer, chs[2].node, chs[2].fundingTxid], ['ACINQ', 'home', TX('3')]);
+  assert.ok(chs[0].close, 'the original stays closed');
+
+  // Splice of an open channel: a second splice of the same channel.
+  await openAccount('btc');
+  before = await trades();
+  await duplicate(ln.splice);
+  assert.equal(await page.inputValue('#ln-channel'), ln.ch2);
+  made = await save(before);
+  assert.equal(made.length, 1);
+  assert.deepEqual(link(made[0]), link(before.find(t => t.id === ln.splice)));
+  chs = await channels();
+  assert.equal(chs.find(c => c.id === ln.ch2).splices.length, 2);
+
+  // Close: that channel cannot close twice, and no other one is assumed.
+  await openAccount('btc');
+  before = await trades();
+  await duplicate(ln.close);
+  assert.equal(await title(), 'Duplicate channel close');
+  assert.equal(await page.inputValue('#ln-channel'), '');
+  assert.deepEqual([await page.inputValue('#ln-cl-leaves'), await page.inputValue('#ln-cl-arrives')], ['900000', '899000']);
+  await page.click('#t-submit');
+  assert.match(await error(), /Pick the channel that closed/);
+  assert.deepEqual(await trades(), before);
+  await page.selectOption('#ln-channel', ln.ch2);
+  await page.fill('#ln-cl-leaves', '400000');
+  await page.fill('#ln-cl-arrives', '399000');
+  made = await save(before);
+  assert.equal(made.length, 1);
+  assert.deepEqual([made[0].channel.channelId, made[0].channel.action], [ln.ch2, 'close']);
+
+  // Routing income and a channel fee, on the Lightning wallet's own page.
+  await openAccount(ln.wallet);
+  before = await trades();
+  await duplicate(ln.node);
+  assert.equal(await title(), 'Duplicate routing entry');
+  made = await save(before);
+  assert.deepEqual([made.length, made[0].type, Number(made[0].qty)], [1, 'income', 0.00000777]);
+  assert.notEqual(made[0].lnGroup.id, before.find(t => t.id === ln.node).lnGroup.id);
+  await openAccount(ln.wallet);
+  await duplicate(ln.fee);
+  assert.equal(await title(), 'Duplicate channel open');
+  await page.evaluate(() => closeDialog('trade-dialog'));
+
+  // After a copy, Edit still edits and a new form starts empty.
+  await page.evaluate((id) => openEditTrade(id), ln.close);
+  assert.deepEqual([await title(), await page.textContent('#t-submit'), await page.inputValue('#ln-channel')], ['Edit channel close', 'Save changes', ln.ch1]);
+  await page.evaluate(() => { closeDialog('trade-dialog'); openChannelForm('btc', { action: 'open' }); });
+  assert.deepEqual([await title(), await page.inputValue('#ln-note'), await page.inputValue('#ln-txid')], ['Lightning channel', '', '']);
+  await page.evaluate(() => closeDialog('trade-dialog'));
+
+  // --- Every card of every account has the button, on every page ---
+  await page.setViewportSize({ width: 375, height: 800 });
+  const cardTypes = new Set();
+  for (const id of ['btc', 'btc2', 'eth', 'cash', ln.wallet]) {
+    await openAccount(id);
+    const cards = await page.evaluate((id) => {
+      const st = peekState(), out = [];
+      for (let p = 0; p < 20; p++) {
+        tradePageByAccount[id] = p; render();
+        document.querySelectorAll('.trade-block').forEach(c => {
+          const t = st.trades.find(x => x.id === c.getAttribute('data-trade'));
+          const b = c.querySelector('.trade-copy'), r = b && b.getBoundingClientRect();
+          out.push([t.id, t.type + (t.channel ? ':' + t.channel.action : t.lnGroup ? ':node' : ''), !!(r && r.width > 0 && r.height > 0 && getComputedStyle(b).visibility === 'visible')]);
+        });
+      }
+      return out;
+    }, id);
+    cards.forEach(c => { cardTypes.add(c[1]); assert.ok(c[2], 'no Duplicate button on ' + id + ' / ' + c[1]); });
+  }
+  for (const k of ['buy', 'sell', 'income', 'transfer', 'transfer:open', 'transfer:splice-in', 'transfer:close', 'expense:fee', 'income:node']) assert.ok(cardTypes.has(k), 'not shown: ' + k);
 
   // --- Phones: one line of four equal buttons, inside the card, no overlap ---
   for (const width of [320, 360, 375, 390, 414]) {

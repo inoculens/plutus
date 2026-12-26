@@ -655,11 +655,10 @@ function openStoredTrade(tradeId, asCopy) {
   var tr = null;
   (st.trades || []).forEach(function (t) { if (t && t.id === tradeId) tr = t; });
   if (!tr) return;
-  if (asCopy && (tr.channel || tr.lnGroup)) return; // events of a channel / node, never copied
   // A Lightning channel record is edited as its channel event.
-  if (tr.channel && openChannelEditForRecord(tr)) return;
+  if (tr.channel && openChannelEditForRecord(tr, asCopy)) return;
   // A routing / rebalancing share is edited as its whole node entry.
-  if (tr.lnGroup && openNodeEditForRecord(tr)) return;
+  if (tr.lnGroup && openNodeEditForRecord(tr, asCopy)) return;
   try { syncChannelMode(false); lnFormEdit = null; var sideUnlock = document.getElementById('t-side'); if (sideUnlock) sideUnlock.disabled = false; } catch (eCh) { /* ignore */ }
   var accounts = Array.isArray(st.accounts) ? st.accounts : [];
   if (!accounts.length) return;
@@ -691,6 +690,10 @@ function openStoredTrade(tradeId, asCopy) {
   if (sideSel) {
     sideSel.disabled = false;
     var tt = swapPair ? 'swap' : (fxEdit ? 'exchange' : (TRADE_TYPES.indexOf(tr.type) !== -1 ? tr.type : 'buy'));
+    if (asCopy) {
+      var copyAcc = accountById(st, srcTr.accountId);
+      if (copyAcc && isCashKind(copyAcc.kind)) tt = duplicateCashType(tt);
+    }
     // Legacy buy/sell/swap on cash stays editable: ensure the full type
     // list exists before selecting (cash-new mode filters it).
     // Any type the current list lacks (custody records after a cash

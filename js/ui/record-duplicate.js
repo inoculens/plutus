@@ -5,19 +5,13 @@
 // new ids (so a new FIFO #), today's checks on balances, and the duplicate
 // transaction ID question when the ID is already on another record.
 
-// Only what the form can add as a new record. Lightning channel events and
-// node entries describe one event of one channel; buys, sells and swaps on
-// cash accounts are old records that can be edited but no longer created.
-function canDuplicateTrade(t, swap) {
-  if (!t || !t.id || t.channel || t.lnGroup) return false;
-  var legs = (swap && swap.sell && swap.buy) ? [swap.sell, swap.buy] : [t];
-  if (legs.some(function (l) { return l.channel || l.lnGroup; })) return false;
-  var st = peekState();
-  return !legs.some(function (l) {
-    if (l.type !== 'buy' && l.type !== 'sell') return false;
-    var acc = accountById(st, l.accountId);
-    return !!(acc && isCashKind(acc.kind));
-  });
+// Every card has the button. A Lightning channel or routing record opens the
+// channel form filled as a new event (openChannelForm, opts.copyOf). Cash
+// accounts no longer take buys and sells: a copy of an old one starts as the
+// income or expense it is in the cash book.
+function duplicateCashType(type) {
+  if (type === 'buy') return 'income';
+  return (type === 'sell' || type === 'swap') ? 'expense' : type;
 }
 
 // Note of the copy: which record it came from (the # on that card), then the

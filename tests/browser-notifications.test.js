@@ -60,6 +60,12 @@ const state = JSON.stringify({
     });
     assert.ok(box.gap > 0 && box.gap < 20 && box.dy < 1, name + ': the bell is next to the cloud ' + JSON.stringify(box));
     assert.ok(box.right <= box.w && box.over <= 0, name + ': the header fits ' + JSON.stringify(box));
+    // The bell's picture loads and sits in the middle of its button.
+    const pic = await page.evaluate(() => {
+      const i = document.getElementById('tb-bell-img'), r = i.getBoundingClientRect(), b = document.getElementById('tb-bell').getBoundingClientRect();
+      return { loaded: i.naturalWidth > 0, dx: Math.abs(r.left + r.right - b.left - b.right) / 2, dy: Math.abs(r.top + r.bottom - b.top - b.bottom) / 2 };
+    });
+    assert.ok(pic.loaded && pic.dx < 1 && pic.dy < 1, name + ': the bell picture is shown centred ' + JSON.stringify(pic));
     assert.equal(await page.isVisible('#tb-bell-count'), false, name + ': no count when nothing is unread');
 
     // Silent: listed only.

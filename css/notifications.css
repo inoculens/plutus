@@ -1,9 +1,11 @@
 /* Notification center: the bell in the header and its dialog. */
 
 /* Same lifted tile as the sync cloud it sits next to (settings.css). */
-#tb-bell { position: relative; background: #d4d4d8; border-color: transparent; color: #18181b; }
+#tb-bell { position: relative; padding: 0; background: #d4d4d8; border-color: transparent; }
 #tb-bell:hover { background: #fafafa; }
-#tb-bell svg { display: block; }
+/* The drawing fills two thirds of its canvas: 24px gives it the weight of the
+   20px cloud. */
+#tb-bell-img { display: block; width: 24px; height: 24px; }
 
 .notif-count {
   position: absolute;

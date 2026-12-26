@@ -1,0 +1,66 @@
+/* Notification center: the bell in the header and its dialog. */
+
+/* Same lifted tile as the sync cloud it sits next to (settings.css). */
+#tb-bell { position: relative; background: #d4d4d8; border-color: transparent; color: #18181b; }
+#tb-bell:hover { background: #fafafa; }
+#tb-bell svg { display: block; }
+
+.notif-count {
+  position: absolute;
+  top: -0.3rem;
+  right: -0.3rem;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.28rem;
+  border-radius: 999px;
+  background: var(--red-solid);
+  color: #fff;
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 1.15rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.notif-count[hidden] { display: none; }
+
+/* Fixed box, scrolling list, like the error details. */
+#notif-dialog[open] {
+  width: min(520px, 94vw);
+  height: min(560px, 82vh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+#notif-dialog .dialog-head { flex-shrink: 0; margin-bottom: 0.5rem; }
+.notif-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 0.25rem; overscroll-behavior: contain; }
+.notif-scroll h3 {
+  margin: 0.75rem 0 0.15rem;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+.notif-scroll section + section { margin-top: 1.25rem; }
+.notif-scroll ul { list-style: none; margin: 0; padding: 0; }
+.notif-item { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.7rem 0; border-bottom: 1px solid var(--border); }
+.notif-item:last-child { border-bottom: none; }
+.notif-body { flex: 1 1 auto; min-width: 0; }
+.notif-text { margin: 0; font-size: 0.9rem; line-height: 1.45; overflow-wrap: anywhere; }
+.notif-item.is-silent .notif-text { color: var(--muted); }
+.notif-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem; margin: 0.2rem 0 0; color: var(--muted); font-size: 0.76rem; }
+.notif-item.is-error .notif-meta > span::before {
+  content: "";
+  display: inline-block;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-right: 0.45rem;
+  border-radius: 50%;
+  background: var(--red);
+}
+.notif-more, .notif-x { background: none; border-color: transparent; color: inherit; }
+.notif-more { min-height: 2rem; padding: 0 0.25rem; font-size: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.notif-more:hover { color: var(--text); }
+.notif-x { flex: none; width: 2.25rem; min-width: 2.25rem; min-height: 2.25rem; padding: 0; border-radius: 999px; color: var(--muted); }
+#notif-clear { flex: none; align-self: flex-end; margin-top: 0.75rem; }
+#notif-clear[hidden] { display: none; }

@@ -74,6 +74,7 @@
   <link rel="stylesheet" href="/css/hero.css?v=650">
   <link rel="stylesheet" href="/css/accounts.css?v=650">
   <link rel="stylesheet" href="/css/popovers.css?v=650">
+  <link rel="stylesheet" href="/css/notifications.css?v=650">
   <link rel="stylesheet" href="/css/account-rows.css?v=650">
   <link rel="stylesheet" href="/css/detail.css?v=650">
   <link rel="stylesheet" href="/css/records.css?v=650">
@@ -232,7 +233,10 @@
           <button type="button" id="tb-avg" aria-pressed="true">Average</button>
           <button type="button" id="tb-fifo" aria-pressed="false">FIFO</button>
         </div>
-        <button type="button" id="tb-sync" class="icon-btn sync-img-btn" hidden aria-label="Sync status"><img id="tb-sync-img" src="/icons/sync-ok.png" alt="" width="20" height="20"></button>
+        <div class="tb-icons">
+          <button type="button" id="tb-sync" class="icon-btn sync-img-btn" hidden aria-label="Sync status"><img id="tb-sync-img" src="/icons/sync-ok.png" alt="" width="20" height="20"></button>
+          <button type="button" id="tb-bell" class="icon-btn" aria-label="Notifications" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg><span id="tb-bell-count" class="notif-count" aria-hidden="true" hidden></span></button>
+        </div>
       </div>
     </div>
   </header>
@@ -476,6 +480,25 @@
     </div>
   </dialog>
 
+  <dialog id="notif-dialog" aria-labelledby="notif-dialog-title">
+    <div class="dialog-head">
+      <h2 id="notif-dialog-title">Notifications</h2>
+      <button type="button" data-close aria-label="Close dialog">✕</button>
+    </div>
+    <div class="notif-scroll">
+      <p id="notif-empty" class="muted">Nothing here yet.</p>
+      <section id="notif-alerts" aria-labelledby="notif-alerts-title" hidden>
+        <h3 id="notif-alerts-title">Alerts</h3>
+        <ul></ul>
+      </section>
+      <section id="notif-silent" aria-labelledby="notif-silent-title" hidden>
+        <h3 id="notif-silent-title">Silent</h3>
+        <ul></ul>
+      </section>
+    </div>
+    <button type="button" id="notif-clear" class="quiet" hidden>Clear all</button>
+  </dialog>
+
   <dialog id="error-dialog" aria-labelledby="error-dialog-title">
     <div class="dialog-head">
       <h2 id="error-dialog-title">Details</h2>
@@ -595,6 +618,7 @@
   <script src="/js/ui/format.js?v=650" defer></script>
   <script src="/js/ui/price-state.js?v=650" defer></script>
   <script src="/js/ui/banner.js?v=650" defer></script>
+  <script src="/js/ui/notifications.js?v=650" defer></script>
   <script src="/js/ui/tx-links.js?v=650" defer></script>
   <script src="/js/ui/fee-rate.js?v=650" defer></script>
   <script src="/js/ui/date-field.js?v=650" defer></script>

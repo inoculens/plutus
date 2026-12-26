@@ -85,6 +85,8 @@ header.brand {
   margin-left: auto;
 }
 
+.tb-icons { display: flex; align-items: center; gap: 0.5rem; flex: none; }
+
 .tb-field {
   margin: 0;
   display: flex;
@@ -156,6 +158,13 @@ header.brand {
   .brand-mark { width: 2.25rem; height: 2.25rem; }
   .topbar-controls { flex: 1 1 auto; justify-content: flex-end; }
   .segmented { flex: 1 1 auto; max-width: 13rem; }
+}
+
+/* Narrow phones: the sync cloud and the bell still fit on the same line */
+@media (max-width: 374px) {
+  .topbar-controls, .tb-icons { gap: 0.3rem; }
+  .tb-field select { min-width: 4rem; padding-left: 0.6rem; padding-right: 1.6rem; background-position: right 0.5rem center; }
+  .segmented button { padding-left: 0.4rem; padding-right: 0.4rem; letter-spacing: 0; }
 }
 
 /* Dock: floating pill on phones/tablets */
@@ -355,7 +364,7 @@ body.modal-open #dock { display: none; }
   }
   .topbar-controls .tb-field select { width: 100%; }
   .topbar-controls .segmented { display: grid; }
-  #tb-sync { order: -1; align-self: flex-start; }
+  .tb-icons { order: -1; align-self: flex-start; }
 
   #dock {
     left: 0;

@@ -3,7 +3,7 @@
 // another tab (a record, a pull from the drive, Clear all data) repaints
 // this one, so it never shows, or acts on, an outdated ledger; tickers it
 // has not priced yet fetch their prices at once. Sync settings changed
-// elsewhere refresh the sync icon. (Sync flows themselves take turns
+// elsewhere refresh the sync icon, notifications the bell. (Sync flows themselves take turns
 // through syncWithTabLock.)
 
 var crossTabWired = false;
@@ -35,6 +35,10 @@ function crossTabOnStorage(e) {
   if (e.key === SYNC_STORAGE_KEY) {
     try { syncRefreshHeaderIcon(); } catch (err4) { /* ignore */ }
     return 'sync-icon';
+  }
+  if (e.key === NOTIF_KEY) {
+    try { notifReload(); } catch (err5) { /* ignore */ }
+    return 'notifications';
   }
   return 'ignored';
 }

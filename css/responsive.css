@@ -189,7 +189,7 @@
   dialog[open] { display: flex; flex-direction: column; }
   .dialog-head [data-close] { min-height: 2.75rem; min-width: 2.75rem; }
   #trade-dialog[open], #account-dialog[open], #ledger-dialog[open], #group-dialog[open], #record-move-dialog[open], #settings-dialog[open],
-  #confirm-dialog[open], #note-dialog[open], #error-dialog[open], #color-dialog[open], #txdup-dialog[open] {
+  #confirm-dialog[open], #note-dialog[open], #error-dialog[open], #color-dialog[open], #txdup-dialog[open], #notif-dialog[open] {
     width: 100vw; max-width: 100vw;
     margin: auto 0 0 0;
     border-radius: 20px 20px 0 0;
@@ -197,6 +197,7 @@
   #trade-dialog-body, #account-dialog-body, #ledger-dialog-body, #group-dialog-body, #record-move-dialog-body { overflow-y: visible; min-height: 0; }
   #settings-dialog { height: auto; min-height: 0; }
   #error-dialog[open] { width: 100vw; height: auto; min-height: 0; }
+  #notif-dialog[open] { height: fit-content; }
 
   /* — Forms: 48px targets, 16px type (no iOS zoom), sticky primary action — */
   #trade-form, #account-dialog-body, #ledger-dialog-body, #group-dialog-body, #record-move-dialog-body, #settings-dialog-body { gap: 0.2rem; }

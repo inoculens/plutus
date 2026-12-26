@@ -25,6 +25,31 @@ var CONSENSUS_MAX_AGE_MS = 30 * 60000; // older timestamped quotes are dropped
 var CONSENSUS_TIER2_AFTER_MS = 2500;
 var CONSENSUS_DEADLINE_MS = 12000;
 
+// A coin that has not traded lately has no fresh quote anywhere, which is not
+// an outage: its last traded price is used instead (owner rule), as
+// `quiet[SYM] = {price, at}`. Only when the sources answered: an aggregator
+// (CoinGecko, DefiLlama) must give the dated price, and every exchange that
+// lists the coin must have answered without one. An exchange's own old quote is
+// never used: that is a delisted market. Past this age the coin counts as dead
+// and its price is unknown.
+var CONSENSUS_QUIET_MAX_MS = 31 * 86400000;
+function consensusQuietQuote(sym, entries, now) {
+  var unanswered = PRICE_VENUES.some(function (v) {
+    return !v.aggregator && venueQuotesSymbol(v, sym) && !entries.some(function (e) { return e.venue === v; });
+  });
+  if (unanswered) return null;
+  var best = null;
+  entries.forEach(function (e) {
+    if (!e.venue.aggregator) return;
+    e.obs.forEach(function (o) {
+      if (o.b !== sym || o.q !== 'USD' || !(o.t > 0) || now - o.t > CONSENSUS_QUIET_MAX_MS) return;
+      if (!best || o.t > best.at) best = { usd: o.p, at: o.t, label: e.venue.label };
+    });
+  });
+  return best;
+}
+
+var lastPriceQuiet = {};   // sym -> time (ms) of the last trade behind its current price, while it is quiet
 var lastPriceSources = {}; // sym -> venue labels behind its latest consensus price
 
 // Symbols whose CoinGecko quote has been seen to disagree with the market.
@@ -171,8 +196,9 @@ function consensusAgreeing(votes) {
 }
 
 // Live prices for mapped crypto symbols in `vs`. Resolves
-// {prices: {SYM: price|null}, sources: {SYM: [labels]}, asked, reached}
-// and never rejects; a symbol no venue priced stays null (never 0).
+// {prices: {SYM: price|null}, sources: {SYM: [labels]}, quiet, asked, reached}
+// and never rejects; a symbol no venue priced stays null (never 0). `quiet`
+// holds the last traded price of such a symbol when it simply did not trade.
 function fetchCryptoConsensus(symbols, vs) {
   var cur = String(vs || 'USD').trim().toUpperCase();
   var syms = [];
@@ -192,17 +218,18 @@ function fetchCryptoConsensus(symbols, vs) {
     var markets = [];
     syms.forEach(function (s) { if (markets.indexOf(marketOf[s]) === -1) markets.push(marketOf[s]); });
     return fetchCryptoConsensus(markets, cur).then(function (res) {
-      var out = { prices: {}, sources: {}, asked: res.asked, reached: res.reached };
+      var out = { prices: {}, sources: {}, quiet: {}, asked: res.asked, reached: res.reached };
       syms.forEach(function (s) {
         var m = marketOf[s];
         out.prices[s] = Object.prototype.hasOwnProperty.call(res.prices, m) ? res.prices[m] : null;
         out.sources[s] = Object.prototype.hasOwnProperty.call(res.sources, m) ? res.sources[m] : [];
+        if (res.quiet[m]) out.quiet[s] = res.quiet[m];
         if (m !== s) lastPriceSources[s] = out.sources[s];
       });
       return out;
     });
   }
-  var empty = { prices: {}, sources: {}, asked: 0, reached: 0 };
+  var empty = { prices: {}, sources: {}, quiet: {}, asked: 0, reached: 0 };
   syms.forEach(function (s) { empty.prices[s] = null; empty.sources[s] = []; });
   var f = (typeof window !== 'undefined' && window.fetch) ? window.fetch.bind(window) : null;
   if (!f || !syms.length) return Promise.resolve(empty);
@@ -295,8 +322,14 @@ function consensusFinalize(syms, cur, entries, asked) {
   Object.keys(usdPer).forEach(function (k) { probe[k] = usdPer[k]; });
   MAIN_CURRENCIES.forEach(function (c) { probe[c] = probe[c] || 1; });
   var need = {};
+  var quietQuotes = {};
   syms.forEach(function (s) {
-    consensusVotes(s, cur, entries, probe, 1, now).forEach(function (v) {
+    var votes = consensusVotes(s, cur, entries, probe, 1, now);
+    if (!votes.length) {
+      quietQuotes[s] = consensusQuietQuote(s, entries, now);
+      if (quietQuotes[s] && isFiat(cur)) need[cur] = true;
+    }
+    votes.forEach(function (v) {
       if (v.q === cur) return;
       if (isFiat(cur)) need[cur] = true;
       if (isFiat(v.q)) need[v.q] = true;
@@ -318,7 +351,7 @@ function consensusFinalize(syms, cur, entries, asked) {
     if (cur === 'USD') usdPerCur = 1;
     else if (stableToUsd(cur)) usdPerCur = usdPer[cur] || 1;
     else usdPerCur = usdPer[cur] || null;
-    var out = { prices: {}, sources: {}, asked: asked, reached: entries.length };
+    var out = { prices: {}, sources: {}, quiet: {}, asked: asked, reached: entries.length };
     syms.forEach(function (s) {
       var c = consensusPrice(consensusVotes(s, cur, entries, usdPer, usdPerCur, now));
       if (!c && stableToUsd(s) && usdPerCur) {
@@ -327,6 +360,11 @@ function consensusFinalize(syms, cur, entries, asked) {
       }
       out.prices[s] = c ? c.price : null;
       out.sources[s] = c ? c.used.map(function (v) { return v.label; }) : [];
+      var q = quietQuotes[s];
+      if (!c && q && usdPerCur) {
+        out.quiet[s] = { price: q.usd / usdPerCur, at: q.at };
+        out.sources[s] = [q.label];
+      }
       lastPriceSources[s] = out.sources[s];
     });
     return out;

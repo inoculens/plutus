@@ -452,6 +452,43 @@ async function main() {
     assert.equal(await past.fetchHistoricalPrice('COVAL', '2024-03-01', 'USD', 'crypto'), 0.016, 'a past COVAL day is priced');
   }
 
+  // 20. A coin that did not trade lately keeps its last traded price when the
+  //     sources answered; an outage, a dead coin or an exchange's own old
+  //     quote never does.
+  {
+    const usd = 0.000014;
+    const HOUR = 3600;
+    const sec = () => Math.floor(now() / 1000);
+    const gecko = (id, age, price) => url => url.startsWith('https://api.coingecko.com/api/v3/simple/price') &&
+      ok({ [id]: { usd: price, last_updated_at: sec() - age } });
+    const ask = async (feed, sym, cur) => {
+      const app = createApp(url => feed(url) || down());
+      const out = await app.refreshAllPrices([sym], cur || 'USD', { [sym]: 'crypto' });
+      return { app, price: out[sym] };
+    };
+    const quiet = await ask(gecko('circuits-of-value', 5 * HOUR, usd), 'COVAL');
+    assert.equal(quiet.price, usd, 'five hours without a trade: the last traded price');
+    assert.ok(Math.abs(quiet.app.lastPriceQuiet.COVAL / 1000 - (sec() - 5 * HOUR)) < 5, 'its age is known');
+    assert.equal(quiet.app.lastPriceErrors.COVAL, undefined, 'and it is no error');
+    assert.equal(await quiet.app.fetchLivePrice('COVAL', 'USD', 'crypto'), usd, 'a single lookup agrees');
+
+    const eur = await ask(url => gecko('circuits-of-value', 5 * HOUR, usd)(url) ||
+      (url.includes('frankfurter') && ok({ date: '2026-12-24', rate: 0.9 })), 'COVAL', 'EUR');
+    near(eur.price, usd * 0.9, 0.0001, 'converted at the official rate');
+
+    const fresh = await ask(gecko('circuits-of-value', 60, usd), 'COVAL');
+    assert.equal(fresh.price, usd);
+    assert.equal(fresh.app.lastPriceQuiet.COVAL, undefined, 'a fresh price is not quiet');
+
+    assert.equal((await ask(gecko('circuits-of-value', 40 * 24 * HOUR, usd), 'COVAL')).price, null, 'no trade in 31 days: unknown');
+    assert.equal((await ask(() => null, 'COVAL')).price, null, 'an outage stays unknown');
+    assert.equal((await ask(gecko('bitcoin', 5 * HOUR, 60000), 'BTC')).price, null,
+      'exchanges list it but none answered: an outage, not a quiet coin');
+    const dead = await ask(url => url.startsWith('https://data-api.binance.vision/') &&
+      ok([{ symbol: 'COVALUSDT', lastPrice: '4.6', closeTime: now() - 5 * HOUR * 1000 }]), 'COVAL');
+    assert.equal(dead.price, null, 'an exchange\'s own old quote is never used');
+  }
+
   clearInterval(keepAlive);
   completed = true;
   console.log('live price consensus checks passed');

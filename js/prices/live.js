@@ -59,10 +59,22 @@ function fetchLivePrice(symbol, vs, kind) {
     var p = Number(res && res.prices && res.prices[sym]);
     if (isFinite(p) && p > 0) {
       priceCache[key] = { price: p, at: Date.now() };
+      delete lastPriceQuiet[sym];
       return p;
     }
-    return cachedPriceOf(cached);
+    var quiet = quietPriceOf(res, sym);
+    return quiet !== null ? quiet : cachedPriceOf(cached);
   });
+}
+
+// The last traded price of a coin that did not trade lately (see
+// consensusQuietQuote), or null. Notes its age for the silent notification;
+// never cached, so it is never mistaken for a live price.
+function quietPriceOf(res, sym) {
+  var q = res && res.quiet ? res.quiet[sym] : null;
+  if (!q || !isFinite(Number(q.price)) || Number(q.price) <= 0) return null;
+  lastPriceQuiet[sym] = q.at;
+  return Number(q.price);
 }
 
 // Public entry. Plain tickers resolve exactly as before. Kind-qualified keys
@@ -195,8 +207,11 @@ function refreshAllPricesCore(symbols, vs, kinds) {
         if (isFinite(p) && p > 0) {
           out[sym] = p;
           priceCache[key] = { price: p, at: Date.now() };
+          delete lastPriceQuiet[sym];
           return;
         }
+        var quiet = quietPriceOf(res, sym);
+        if (quiet !== null) { out[sym] = quiet; return; }
         var c = cachedPriceOf(priceCache[key]);
         if (c !== null) { out[sym] = c; return; }
         out[sym] = null;

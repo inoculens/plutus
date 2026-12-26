@@ -19,6 +19,12 @@ function showBanner(msg, kind, details, source) {
   } else {
     lastErrorDetails = null;
   }
+  // Worth keeping in the notification center: everything but a field hint
+  // ("Ticker is required"), which has nothing more to say. A message moving
+  // back from the Settings mirror was filed when it first showed.
+  if (!suppressMirror && (hasDetails || kind === 'info')) {
+    try { notifAlert(String(msg), kind, details); } catch (e) { /* never let the list break the banner */ }
+  }
   // Settings sits above the page: while it is open the message lives ONLY
   // in the dialog mirror. Errors born here die with the dialog; a message
   // moved in from a pre-existing page banner moves back on close.
@@ -307,8 +313,8 @@ function flushSettingsAlertToBanner() {
   }
 }
 
-function openErrorDialog() {
-  var d = lastErrorDetails || { title: 'Details', message: '', lines: [] };
+function openErrorDialog(details) {
+  var d = details || lastErrorDetails || { title: 'Details', message: '', lines: [] };
   var t = document.getElementById('error-dialog-title');
   if (t) t.textContent = d.title || 'Details';
   var m = document.getElementById('error-dialog-message');

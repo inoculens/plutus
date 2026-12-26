@@ -190,7 +190,9 @@ there makes Netlify redeploy automatically (see Repositories and branches).
   price of the `SYMBOL_MAP` id (within 1%): a same-named ticker on another
   venue can be another asset (Coinbase's MNT is the Mongolian tugrik). Quotes
   with a timestamp older than 30 minutes, and cached prices older than 15
-  minutes, never count as live.
+  minutes, never count as live. A coin that simply did not trade is valued at
+  its last traded price for up to 31 days (owner rule, `consensusQuietQuote`):
+  only from an aggregator, and only when every exchange listing it answered.
 - A past crypto day without a price at any source keeps the price of the last
   day that had one, until the next (owner rule, for barely traded coins:
   `fetchLlamaLastPrice`, `carryLastPrice`). Only when the source answered: an
@@ -211,6 +213,12 @@ there makes Netlify redeploy automatically (see Repositories and branches).
   top-bar action buttons.
 - Errors: one calm banner line + "More details" popup; never dump ticker
   lists into the banner.
+- Notifications (bell, `js/ui/notifications.js`) have two categories. Alerts
+  pop up as banners and add up; `showBanner` files them itself (all but field
+  hints). Silent ones (`notifySilent`) never pop up or count, and replace the
+  previous one with the same key. What needs no action from the owner is
+  silent: a missing live price of an asset no longer held, a source that failed
+  while others covered it.
 - National currencies are always called "fiat" in UI copy.
 - Account list: 6 cards per page; the pager shows at most 3 numbers —
   first, current, last, with ellipses for the gaps (1 2 … 4, 1 … 50 … 100,

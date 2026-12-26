@@ -84,3 +84,56 @@ function reportedPriceLoading(p) {
   var pt = String(p.assetTicker || '').trim().toUpperCase();
   return !!pt && (isPriceLoading(pt) || isPriceLoading(priceKeyOf(pt, p.assetKind)));
 }
+
+// Price keys the owner still has a stake in: anything held in an account, a
+// debt still owed, a reward or lending still open. A price missing for any
+// other asset changes no figure. Null when it cannot be told (treat every
+// asset as held then).
+function heldPriceKeys(st) {
+  try {
+    var held = dict();
+    exactQtyHeldMap(st.trades || []).db.forEach(function (sc, key) {
+      if (!(sc > 0n)) return;
+      var parts = String(key).split('\u0001');
+      held[priceKeyForAccount(parts[1], parts[0])] = true;
+    });
+    (st.accounts || []).forEach(function (a) {
+      accountBalancePositions(a).forEach(function (p) {
+        var last = latestDebtBalanceSnapshot(p);
+        if (!last || !(Number(last.amount) > 0 || Number(last.pledged) > 0)) return;
+        held[priceKeyOf(p.assetTicker || a.ticker, p.assetKind || a.kind)] = true;
+      });
+    });
+    return held;
+  } catch (e) { return null; }
+}
+
+// Silent notes on live prices that need no attention: a held coin shown at its
+// last traded price, and an asset without a price that is not held.
+function notePriceSilence(syms, kinds, held, missing) {
+  function nameOf(key) {
+    var kp = splitPriceKey(key);
+    return kp ? kp.sym + ' (' + kp.kind + ')' : key;
+  }
+  syms.forEach(function (key) {
+    var kp = splitPriceKey(key);
+    if (kp && kp.kind !== 'crypto') return;
+    if (!kp && kinds && kinds[key] && String(kinds[key]).toLowerCase() !== 'crypto') return;
+    var at = lastPriceQuiet[kp ? kp.sym : key];
+    if (!at || missing.indexOf(key) !== -1 || (held && !held[key])) return;
+    try { if (priceOverrideEntry(kp ? kp.sym : key, 'crypto') !== null) return; } catch (e) { /* no override */ }
+    var when = notifWhen(at);
+    notifySilent('price-quiet:' + key, nameOf(key) + ' has not traded lately. Its last price is used.', {
+      title: nameOf(key) + ' price',
+      lines: ['Last traded price from ' + when + '.', 'It updates by itself when the coin trades again. After 31 days without a trade the price counts as unknown.']
+    });
+  });
+  if (!held) return;
+  missing.forEach(function (key) {
+    if (held[key]) return;
+    notifySilent('price-unheld:' + key, 'No live price for ' + nameOf(key) + '. You hold none, so no total is affected.', {
+      title: nameOf(key) + ' price',
+      lines: [lastPriceErrors[key] || 'price unavailable']
+    });
+  });
+}

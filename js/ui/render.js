@@ -159,8 +159,12 @@ function refreshPrices() {
     // is set yet still missing failed conversion, so it stays actionable.
     function isActionable(s) { return isActionablePriceSymbol(s, kinds); }
     var missing = syms.filter(function (s) { return !(isFinite(Number(livePrices[s])) && Number(livePrices[s]) > 0); });
+    // The price of an asset not held changes no total: its failure is a
+    // silent notification, never a banner (the refresh still heals it).
+    var held = heldPriceKeys(st);
     var actionable = missing.filter(isActionable);
     if (!actionable.length) {
+      notePriceSilence(syms, kinds, held, []);
       clearPriceBanner();
       paintWhenIdle();
       schedulePriceRefresh(false);
@@ -183,8 +187,10 @@ function refreshPrices() {
       syms.forEach(function (s) { delete priceLoading[s]; });
       var stillMissing = syms.filter(function (s) { return !(isFinite(Number(livePrices[s])) && Number(livePrices[s]) > 0); });
       var actionableStill = stillMissing.filter(isActionable);
-      if (actionableStill.length) {
-        var detailLines = actionableStill.map(function (s) {
+      var alarming = actionableStill.filter(function (s) { return !held || !!held[s]; });
+      notePriceSilence(syms, kinds, held, actionableStill);
+      if (alarming.length) {
+        var detailLines = alarming.map(function (s) {
           var kp = splitPriceKey(s);
           var label = kp ? kp.sym + ' (' + kp.kind + ')' : s;
           return label + ' — ' + (lastPriceErrors[s] || 'price unavailable');

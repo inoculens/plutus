@@ -180,7 +180,10 @@ async function main() {
       const q = new URL(url).searchParams;
       const from = Number(q.get('start'));
       const prices = [];
-      for (let i = 0; i < Number(q.get('span')); i++) if (!quiet.has(i)) prices.push({ timestamp: from + i * DAY, price: i < 20 ? 5 : 8 });
+      for (let n = 0; n < Number(q.get('span')); n++) {
+        const i = Math.floor((from + n * DAY - start / 1000) / DAY); // day of the range; earlier ones are negative
+        if (!quiet.has(i)) prices.push({ timestamp: from + n * DAY, price: i < 20 ? 5 : 8 });
+      }
       return ok({ coins: { 'coingecko:circuits-of-value': { prices } } });
     };
     const app = createApp(feed(false));
@@ -189,6 +192,12 @@ async function main() {
     const at = day => app.netWorthHistorySeriesPrice(series, start + day * DAY * 1000 + 86399000, 'USD');
     for (const day of [19, 20, 22, 24]) assert.equal(await at(day), 5, 'day ' + day + ' keeps the last known price');
     assert.equal(await at(25), 8, 'the next real price ends the flat line');
+
+    // A range that starts on quiet days carries the price from before it.
+    const later = start + 21 * DAY * 1000;
+    const inside = await createApp(feed(false)).fetchNetWorthHistorySeries('COVAL', 'crypto', 'USD', later, end);
+    assert.equal(inside.error || '', '');
+    assert.equal(await app.netWorthHistorySeriesPrice(inside, later + 3600000, 'USD'), 5, 'the first day has a price too');
 
     const down = await createApp(feed(true)).fetchNetWorthHistorySeries('COVAL', 'crypto', 'USD', start, end);
     assert.equal(down.points.length, 0, 'an outage draws no flat line');

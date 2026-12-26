@@ -132,6 +132,7 @@ function buildTopbar() {
     syncBtn.setAttribute('data-wired', '1');
     syncBtn.addEventListener('click', function () { showSettingsTab('sync'); openDialog('settings-dialog'); });
   }
+  notifWire();
   var fab = document.getElementById('fab-trade');
   if (fab && !fab.getAttribute('data-wired')) {
     fab.setAttribute('data-wired', '1');

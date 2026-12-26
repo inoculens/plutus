@@ -81,6 +81,7 @@
     <ul>
       <li><strong>Portfolio data</strong> — business accounts, ledgers, trades, settings and price overrides, kept in your browser's local storage so the app works offline and privately.</li>
       <li><strong>Receipts, attachments and net-worth history</strong> — files you attach to records and the net-worth chart history are kept in your browser's IndexedDB storage on this device. They are removed by <em>Settings → Clear all data</em>.</li>
+      <li><strong>Notifications</strong> — the last messages the app showed you (they can name your assets and accounts), kept in the same browser storage only: they are never exported, synced or sent. Clear them from the bell.</li>
       <li><strong>Cookie choice</strong> — your Accept / Decline decision for analytics, kept in the same browser storage so the banner does not nag you on every visit.</li>
       <li><strong>Sync configuration</strong> — only if you use sync: provider choices, file destinations, and sign-in tokens. Your sync <strong>passphrase stays in the form unless you explicitly tick “Remember passphrase in this browser”</strong>, in which case it is kept in the same browser storage — and it is never transmitted anywhere either way.</li>
       <li><strong>Price cache</strong> — recent market prices and currency rates, stored locally to limit network requests. If sync is enabled, trade-date quotes and full chart price series are also merged into a separate encrypted cache file; the cache can be rebuilt and is not authoritative portfolio data.</li>
